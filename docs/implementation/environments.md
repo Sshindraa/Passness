@@ -166,8 +166,10 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   marque `PUBLIC_APP_URL=https://passness-staging.vercel.app` et
   `SUPPORT_EMAIL=support@passness.com`, requises par `getEmailBrandConfig()` en
   `NODE_ENV=production` (ajoutées le 2026-12-19, sauvegarde
-  `.env.worker.bak-20261219-204531` ; parité fichier ↔ processus à contrôler par
-  empreinte après recréation du conteneur — voir
+  `.env.worker.bak-20261219-204531` ; conteneur recréé le `2026-12-19T20:54:03Z`,
+  parité fichier ↔ processus vérifiée **11/11** par empreinte et fixture
+  `BOOKING_CONFIRMED_MERCHANT` → `delivered@resend.dev` `SENT` au 1er essai le
+  `21:39:15Z` — voir
   [`pv-worker-staging-email-brand-2026-12-19.md`](pv-worker-staging-email-brand-2026-12-19.md)).
   Voir le [runbook pré-vol staging](../operations/staging-preflight.md).
 - Scheduler : toutes les 15 minutes (`*/15 * * * *`, pour laisser la base Neon se mettre en veille), la configuration source définit `passness-staging-cron` et cible

@@ -130,7 +130,23 @@ pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
 
 ### 1.4 Environnement réel du worker staging (`sokar`)
 
-- Processus observé : PID `986524`, utilisateur `deploy` (uid 1001),
+> **État courant (vérifié `2026-12-19T21:40:17Z`)** : conteneur recréé le
+> `2026-12-19T20:54:03Z` ; PID `947079`, `deploy`, `node dist/index.js`,
+> cgroup `docker-2c87e930d466….scope` ; `.env.worker` = **11 clés** (dont
+> `PUBLIC_APP_URL=https://passness-staging.vercel.app`,
+> `SUPPORT_EMAIL=support@passness.com`), **parité fichier ↔ processus 11/11**
+> par empreinte (`file_fingerprint=process_fingerprint=1f37403dc0b6e0ec`),
+> `NODE_ENV=production`, `WORKER_INTERVAL_MS=900000`. Preuve E2E : fixture
+> `BOOKING_CONFIRMED_MERCHANT` `1306e3a9-…` (clé `fixture:t_4ef4a12a:…`) vers
+> le sink `delivered@resend.dev` = `SENT` au 1er essai le `21:39:15Z`
+> (`provider_message_id=01a2903e-…`) ; notification `94fbc9eb-…` toujours
+> `FAILED` / `MAX_RETRIES_EXCEEDED` (inchangée, ne pas rejouer). Détail :
+> `docs/implementation/pv-worker-staging-email-brand-2026-12-19.md`.
+>
+> Les constats ci-dessous (PID `986524`, 9 clés) décrivent l'**avant**
+> recréation et restent utiles pour comprendre la cause.
+
+- Processus observé avant recréation : PID `986524`, utilisateur `deploy` (uid 1001),
   `node dist/index.js`, démarré le `2026-11-18T22:04:49+01:00` (21:04:49Z),
   `cwd=/app`, cgroup
   `docker-a7b515583f1e9a47201dff19d560b2471c8a7cb11452a45ec70d7e1bc93bcfa9.scope`
@@ -210,15 +226,17 @@ valeurs) ou recréer le conteneur si un doute subsiste. Ne pas se fier au seul
   `RESEND_FROM_EMAIL=Passness <noreply@passness.com>`). `.env.worker` portait
   9 clés ; complété à 11 clés le `2026-12-19T20:45:31Z` (sauvegarde
   `.env.worker.bak-20261219-204531`, mode 600).
-- **Parité fichier ↔ processus (`2026-12-19T20:45:46Z`)** : fichier 11 clés ;
-  processus 9/11 identiques par empreinte SHA-256 (`SAME`),
+- **Parité fichier ↔ processus** : avant recréation (`2026-12-19T20:45:46Z`),
+  fichier 11 clés ; processus 9/11 identiques par empreinte SHA-256 (`SAME`),
   `MISSING_IN_PROCESS` = `PUBLIC_APP_URL`, `SUPPORT_EMAIL` ; clé processus
-  seule = `NODE_ENV=production` (image). **Recréation du conteneur en attente** :
-  le compte `deploy` n'a pas accès au socket Docker (`root:docker`, pas membre
-  du groupe `docker`) et `sudo` demande un mot de passe ; la recréation par
-  `recreate-worker-staging.py` doit être exécutée par un opérateur root.
-  Attendu après recréation : `file_keys_count=11`, `parity_same=11/11`,
-  `process_app_keys_count=12` (11 clés + `NODE_ENV`).
+  seule = `NODE_ENV=production` (image). **Recréation réalisée par
+  l'opérateur root le `2026-12-19T20:54:03Z`** (le compte `deploy` n'a pas
+  accès au socket Docker et aucun `SUDO_PASSWORD` n'est défini dans le
+  profil ; `recreate-worker-staging.py` doit être lancé en root). Après
+  recréation (`2026-12-19T21:29:25Z` et `21:40:17Z`) : `file_keys_count=11`,
+  `process_app_keys_count=11`, `parity_same=11/11`,
+  `file_fingerprint=process_fingerprint=1f37403dc0b6e0ec`, `NODE_ENV=production`
+  (image). Contrôle : `/home/deploy/passness-staging-worker/parity_check.py <pid>`.
 - **Preuve fonctionnelle sans envoi** :
   `pnpm --filter @passness/core exec vitest run src/notifications/email-brand.test.ts`
   → 4/4 tests OK ; contrôle isolé `tsx` en `NODE_ENV=production` avec les deux
@@ -227,8 +245,23 @@ valeurs) ou recréer le conteneur si un doute subsiste. Ne pas se fier au seul
   `mailto:support@passness.com` ; sans les deux clés → erreurs exactes
   `PUBLIC_APP_URL…` / `SUPPORT_EMAIL…`. Détail :
   `docs/implementation/pv-worker-staging-email-brand-2026-12-19.md`.
-- **Ne pas rejouer** la notification `94fbc9eb…` ni celle de `977c2843…` :
-  destinataires `…@example.com`, `requires_manual_review=true`.
+- **Preuve de bout en bout (sink interne uniquement)** : fixture
+  `notifications.id=1306e3a9-fa1d-49ed-bf1d-c6ffd80a1507`,
+  `BOOKING_CONFIRMED_MERCHANT`, `recipient=delivered@resend.dev`,
+  `idempotency_key=fixture:t_4ef4a12a:booking-confirmed-merchant:sink:v1`
+  (booking smoke `27f4d030…`), insérée le `21:31:45Z` → traitée par le cycle
+  worker du `21:39:15Z` : `SENT`, `attempt_count=1`,
+  `provider_message_id=01a2903e-a7a0-76a1-99ab-5bf156bc202a`. Aucun envoi vers
+  `example.com` ni vers une adresse réelle ; `94fbc9eb…` et `977c2843…` restent
+  `FAILED` et **ne doivent pas être rejouées** (`requires_manual_review=true`).
+  Nettoyage : supprimer la fixture `1306e3a9-…` (préfixe
+  `fixture:t_4ef4a12a:`) avec les artefacts staging.
+- **Constat annexe** : les notifications `BOOKING_CONFIRMED_MERCHANT` créées
+  par le scénario Playwright `t_97fb403d` (`21:07–21:23Z`) vers
+  `…@example.com` sont `FAILED` au 1er essai en `INVALID_REQUEST` (refus
+  déterministe 422/400 de Resend) : preuve supplémentaire que le rendu et
+  `getEmailBrandConfig()` passent dans le worker recréé (le destinataire
+  `example.com` est refusé par le fournisseur, sans livraison).
 
 ### 1.5 Fixture de démonstration staging
 
