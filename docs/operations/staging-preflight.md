@@ -74,6 +74,38 @@ Attendu : exactement ces deux endpoints, URL `passness-staging.vercel.app`,
   `wrangler login` (`wrangler deployments list --name passness-staging-cron`
   puis onglet Triggers/Settings) avant un smoke qui dépend des crons.
   Ne pas supprimer ni redéployer le Worker à l'aveugle.
+- **Constat du 2026-12-19 (20:18–20:31Z)** : `GET /health` du Worker
+  `passness-staging-cron` (`passness-staging-cron.uttily-staging.workers.dev`)
+  → HTTP 200 `ok` ; l'ancien hôte `uttily-staging-cron.uttily-staging.workers.dev`
+  → HTTP 404 `error code: 1042` (Worker absent). Le 200 de `/health` et le 401
+  des routes Vercel sans `Authorization` ne prouvent pas l'exécution des crons :
+  après le tick `*/15` de `20:30Z`, les 3 brouillons `HELD` échus du 26/08 et
+  les 3 paiements `REQUIRES_PAYMENT_METHOD` échus (dont le paiement QA dont
+  l'échéance était `20:11:11Z`) n'avaient toujours pas bougé. Détail et `SELECT`
+  horodatés dans
+  [`pv-scheduler-crons-staging-2026-12-19.md`](../implementation/pv-scheduler-crons-staging-2026-12-19.md).
+- **Séquence de contrôle et de correction** (après authentification Cloudflare ;
+  aucun secret affiché ni versionné) :
+
+```bash
+# Contrôles en lecture seule
+pnpm dlx wrangler whoami
+pnpm dlx wrangler deployments list --name passness-staging-cron
+pnpm dlx wrangler secret list --name passness-staging-cron   # noms uniquement
+pnpm dlx wrangler tail passness-staging-cron --format json   # pendant un tick */15
+
+# Si CRON_SECRET est absent ou divergent du projet Vercel passness-staging
+pnpm dlx wrangler secret put CRON_SECRET --config apps/staging-cron/wrangler.toml
+pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
+```
+
+  Équivalent dashboard : Workers & Pages → `passness-staging-cron` → Settings →
+  Triggers (cron `*/15 * * * *`), Variables and Secrets (`CRON_TARGET_URL`,
+  `CRON_SECRET`), Deployments, puis Workers Logs. Attendu après correction : à
+  chaque tick, logs `passness_staging_cron_result` `ok: true` pour les quatre
+  chemins, brouillons `HELD` échus expirés et paiements échus réconciliés. Ne
+  pas supprimer le Worker, ne pas exécuter les routes sans `Authorization`, ne
+  pas forcer d'état en base.
 
 ### 1.4 Environnement réel du worker staging (`sokar`)
 
