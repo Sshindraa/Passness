@@ -138,11 +138,13 @@ pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
   déploiement ; `docker ps/inspect` n'est pas accessible à `deploy` sans mot de
   passe sudo).
 - Environnement lu dans `/proc/986524/environ` (clés seulement pour les
-  secrets) : les 9 variables fournisseur (`DATABASE_URL`, `R2_ACCOUNT_ID`,
-  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `RESEND_API_KEY`,
-  `RESEND_FROM_EMAIL`, `RESEND_BOOKING_CONFIRMED_TEMPLATE_ID`,
-  `WORKER_INTERVAL_MS`) plus les variables d'image Node (`NODE_ENV=production`,
-  etc.).
+  secrets) : au `2026-12-19T20:45:46Z`, 9 des 11 clés de `.env.worker`
+  (`DATABASE_URL`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+  `R2_BUCKET_NAME`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
+  `RESEND_BOOKING_CONFIRMED_TEMPLATE_ID`, `WORKER_INTERVAL_MS`) plus les
+  variables d'image Node (`NODE_ENV=production`, `PATH`, `NODE_VERSION`,
+  `YARN_VERSION`, `HOME`, `HOSTNAME`, `PWD`). `PUBLIC_APP_URL` et
+  `SUPPORT_EMAIL` sont **absentes du processus** (cf. correctif ci-dessous).
 - Valeurs non sensibles observées : `NODE_ENV=production`,
   `WORKER_INTERVAL_MS=900000`, `R2_BUCKET_NAME=uttily-staging-documents`
   (bucket historique conservé), `RESEND_FROM_EMAIL=Passness <noreply@passness.com>`.
@@ -161,10 +163,17 @@ pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
   empreintes : 9/9 variables identiques entre le fichier et le processus
   (`SAME`), aucune clé en écart. Le processus n'a pas été redémarré (il avait
   déjà 900000 en mémoire).
-- Pour modifier l'environnement réel : recréer le conteneur avec
-  `--env-file /home/deploy/passness-staging-worker/.env.worker` en conservant
-  les options de durcissement (`--user 1001:1001 --read-only --cap-drop ALL
-  --security-opt no-new-privileges:true`, limites mémoire/CPU, `--init`).
+- Pour modifier l'environnement réel : mettre à jour
+  `/home/deploy/passness-staging-worker/.env.worker` (mode 600, sauvegarde
+  datée), puis **recréer** le conteneur : un `docker restart` ne relit pas le
+  fichier. Le script hôte
+  `/home/deploy/passness-staging-worker/recreate-worker-staging.py` (racine
+  requise : `sudo python3 …`) relit `docker inspect`, réplique `Config` et
+  `HostConfig` du conteneur courant (`--user`, `--read-only`, `--tmpfs`,
+  `--cap-drop ALL`, `--security-opt no-new-privileges:true`, limites
+  mémoire/CPU, `--init`, logs), refuse toute perte de mount/port/variable,
+  démarre le nouveau conteneur avec `--env-file .env.worker`, vérifie les clés
+  et conserve l'ancien sous `passness-worker-staging-old-<stamp>` pour rollback.
   Ne jamais afficher ni `source` le fichier.
 - Contrôle rapide (sans secret) :
 
@@ -172,15 +181,54 @@ pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
 ssh sokar '
   pid=$(pgrep -u deploy -f "^node dist/index\.js$");
   echo "pid=$pid started=$(ps -o lstart= -p "$pid")";
-  tr "\0" "\n" < /proc/$pid/environ | grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL|NODE_ENV)=" | sort;
-  grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL)=" /home/deploy/passness-staging-worker/.env.worker | sort
+  tr "\0" "\n" < /proc/$pid/environ | grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL|PUBLIC_APP_URL|SUPPORT_EMAIL|NODE_ENV)=" | sort;
+  grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL|PUBLIC_APP_URL|SUPPORT_EMAIL)=" /home/deploy/passness-staging-worker/.env.worker | sort
 '
 ```
 
-Attendu : `WORKER_INTERVAL_MS=900000` des deux côtés ; pour la parité complète,
-comparer les empreintes des 9 clés (commande utilisée le 2026-12-19) ou
-recréer le conteneur si un doute subsiste. Ne pas se fier au seul
+Attendu : `WORKER_INTERVAL_MS=900000` des deux côtés et les 11 clés de
+`.env.worker` présentes dans le processus avec empreinte identique
+(`parity_same=11/11`), dont `PUBLIC_APP_URL` et `SUPPORT_EMAIL`. Pour la parité
+complète, comparer les empreintes SHA-256 clé par clé (sans afficher les
+valeurs) ou recréer le conteneur si un doute subsiste. Ne pas se fier au seul
 `docker restart`.
+
+#### Correctif 2026-12-19 — variables de marque des emails (`t_4ef4a12a`)
+
+- **Constat** : la notification loueur `BOOKING_CONFIRMED_MERCHANT`
+  `94fbc9eb-88d7-4a4e-9371-7de39819029d` a échoué aux 5 essais puis est passée
+  `FAILED` (`MAX_RETRIES_EXCEEDED`, `requires_manual_review=true`) le
+  2026-12-19 ; cause initiale
+  `EmailBrandConfigurationError: PUBLIC_APP_URL est requise pour les emails
+  transactionnels en production.` (`packages/core/src/notifications/email-brand.ts`).
+  En `NODE_ENV=production`, `getEmailBrandConfig()` exige à la fois
+  `PUBLIC_APP_URL` et `SUPPORT_EMAIL` ; tout envoi échoue sinon, puis passe
+  `FAILED` au 5e essai (cas historique `977c2843…`). Aucun envoi vers
+  `…@example.com` ni vers une adresse réelle n'a été fait ni ne doit être fait.
+- **Valeurs staging** : `PUBLIC_APP_URL=https://passness-staging.vercel.app`,
+  `SUPPORT_EMAIL=support@passness.com` (cohérent avec
+  `RESEND_FROM_EMAIL=Passness <noreply@passness.com>`). `.env.worker` portait
+  9 clés ; complété à 11 clés le `2026-12-19T20:45:31Z` (sauvegarde
+  `.env.worker.bak-20261219-204531`, mode 600).
+- **Parité fichier ↔ processus (`2026-12-19T20:45:46Z`)** : fichier 11 clés ;
+  processus 9/11 identiques par empreinte SHA-256 (`SAME`),
+  `MISSING_IN_PROCESS` = `PUBLIC_APP_URL`, `SUPPORT_EMAIL` ; clé processus
+  seule = `NODE_ENV=production` (image). **Recréation du conteneur en attente** :
+  le compte `deploy` n'a pas accès au socket Docker (`root:docker`, pas membre
+  du groupe `docker`) et `sudo` demande un mot de passe ; la recréation par
+  `recreate-worker-staging.py` doit être exécutée par un opérateur root.
+  Attendu après recréation : `file_keys_count=11`, `parity_same=11/11`,
+  `process_app_keys_count=12` (11 clés + `NODE_ENV`).
+- **Preuve fonctionnelle sans envoi** :
+  `pnpm --filter @passness/core exec vitest run src/notifications/email-brand.test.ts`
+  → 4/4 tests OK ; contrôle isolé `tsx` en `NODE_ENV=production` avec les deux
+  valeurs → `{ publicAppUrl: "https://passness-staging.vercel.app",
+  supportEmail: "support@passness.com" }`, layout avec `href` attendu et
+  `mailto:support@passness.com` ; sans les deux clés → erreurs exactes
+  `PUBLIC_APP_URL…` / `SUPPORT_EMAIL…`. Détail :
+  `docs/implementation/pv-worker-staging-email-brand-2026-12-19.md`.
+- **Ne pas rejouer** la notification `94fbc9eb…` ni celle de `977c2843…` :
+  destinataires `…@example.com`, `requires_manual_review=true`.
 
 ### 1.5 Fixture de démonstration staging
 
@@ -275,9 +323,11 @@ puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
    présence de `CRON_SECRET` ; sinon noter explicitement « scheduler non
    vérifié en ligne » dans le PV du smoke.
 4. **Worker** : lancer le contrôle §1.4 ; exiger `WORKER_INTERVAL_MS=900000`
-   dans le processus **et** dans `.env.worker`, et la parité des 9 clés. Se
-   souvenir qu'une modification de fichier n'agit qu'après recréation du
-   conteneur.
+   et les 11 clés (dont `PUBLIC_APP_URL` et `SUPPORT_EMAIL`) dans le processus
+   **et** dans `.env.worker`, avec parité d'empreintes 11/11. Se souvenir
+   qu'une modification de fichier n'agit qu'après recréation du conteneur
+   (`recreate-worker-staging.py`, racine requise) ; `docker restart` ne suffit
+   pas.
 5. **Fixture de démonstration** : lancer §1.5 (idempotent) puis la recherche
    publique sur des dates libres à Lyon et Annecy ; exiger au moins 1 offre
    avec catégorie `kayak` (jamais `equipment`).
@@ -298,3 +348,23 @@ puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
 - Ne pas fusionner la PR #94 dans le cadre de ce runbook.
 - Ne pas convertir en masse les produits historiques `equipment` : seule la
   fixture staging passe par `seed-staging-demo.mjs`.
+
+## 4. Prérequis production — worker (à remonter à Hamza, aucune action prod ici)
+
+- Le worker de production tourne en `NODE_ENV=production` : son environnement
+  (conteneur/hôte de production, distinct des variables Vercel du Web) doit
+  contenir `PUBLIC_APP_URL` (URL HTTPS publique de production) et
+  `SUPPORT_EMAIL` (adresse support de marque) **avant le cutover**, en plus des
+  clés fournisseur. Sans elles, `getEmailBrandConfig()` lève une
+  `EmailBrandConfigurationError` et chaque notification loueur échoue puis passe
+  `FAILED` / `MAX_RETRIES_EXCEEDED` après 5 essais (même défaut qu'en staging le
+  2026-12-19 ; les deux variables figurent aussi dans
+  `REQUIRED_LIVE_VARIABLES` de
+  `packages/core/src/live-readiness/live-config.ts`).
+- Vérification attendue côté prod (par l'opérateur habilité, sans afficher les
+  valeurs) : présence des deux noms de clés dans l'environnement du processus
+  worker, forme HTTPS publique pour `PUBLIC_APP_URL`, adresse valide pour
+  `SUPPORT_EMAIL`, parité fichier ↔ processus par empreinte, et un contrôle de
+  rendu sans envoi externe (`getEmailBrandConfig` + `renderEmailLayout`). Ne pas
+  réutiliser telles quelles les valeurs staging ; ne pas toucher la production
+  depuis ce runbook.

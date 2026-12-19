@@ -162,7 +162,14 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   dans `.env.worker` (réconcilié le 2026-12-19) et dans le processus en cours ;
   l'environnement du conteneur est figé à sa création depuis un fichier
   temporaire supprimé, donc une modification de `.env.worker` exige de recréer
-  le conteneur. Voir le [runbook pré-vol staging](../operations/staging-preflight.md).
+  le conteneur. `.env.worker` doit contenir les 11 clés dont les variables de
+  marque `PUBLIC_APP_URL=https://passness-staging.vercel.app` et
+  `SUPPORT_EMAIL=support@passness.com`, requises par `getEmailBrandConfig()` en
+  `NODE_ENV=production` (ajoutées le 2026-12-19, sauvegarde
+  `.env.worker.bak-20261219-204531` ; parité fichier ↔ processus à contrôler par
+  empreinte après recréation du conteneur — voir
+  [`pv-worker-staging-email-brand-2026-12-19.md`](pv-worker-staging-email-brand-2026-12-19.md)).
+  Voir le [runbook pré-vol staging](../operations/staging-preflight.md).
 - Scheduler : toutes les 15 minutes (`*/15 * * * *`, pour laisser la base Neon se mettre en veille), la configuration source définit `passness-staging-cron` et cible
   `https://passness-staging.vercel.app`. Le déploiement du 2026-11-17T15:37Z est
   attesté par les journaux Wrangler locaux et `/health` répond HTTP 200 sur
@@ -194,6 +201,15 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 
 - Web : Vercel (production).
 - Base : Neon (branche principale), région européenne.
+- Worker : l'environnement du worker de production (distinct des variables Web
+  Vercel) doit inclure `PUBLIC_APP_URL` (URL HTTPS publique de production) et
+  `SUPPORT_EMAIL` **avant le cutover** ; sinon les emails transactionnels
+  échouent en `NODE_ENV=production` (`getEmailBrandConfig()`, puis
+  `FAILED` / `MAX_RETRIES_EXCEEDED` après 5 essais). Prérequis à vérifier par
+  l'opérateur (noms de clés + empreintes, sans afficher les valeurs) et à
+  valider par Hamza avant bascule — voir
+  [`pv-worker-staging-email-brand-2026-12-19.md`](pv-worker-staging-email-brand-2026-12-19.md)
+  et [`staging-preflight.md`](../operations/staging-preflight.md) § 4.
 - Variables : configurées dans le projet Vercel et Neon, accès restreint.
 - Aucune modification manuelle de la base ; migrations versionnées uniquement.
 
