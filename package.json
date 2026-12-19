@@ -26,6 +26,7 @@
     "db:seed:preview": "PASSNESS_LOCAL_DEV=1 PASSNESS_LOCAL_PREVIEW=1 NODE_ENV=\"${NODE_ENV:-development}\" pnpm --filter @passness/database db:seed:preview",
     "db:seed:browser": "PASSNESS_LOCAL_DEV=1 NODE_ENV=\"${NODE_ENV:-development}\" pnpm --filter @passness/database db:seed:browser",
     "db:seed:staging-demo": "pnpm --filter @passness/database db:seed:staging-demo",
+    "db:cleanup:staging-smoke": "pnpm --filter @passness/database db:cleanup:staging-smoke",
     "db:ensure-browser-e2e-membership": "pnpm --filter @passness/database db:ensure-browser-e2e-membership",
     "recovery:restore-drill": "pnpm --filter @passness/database recovery:restore-drill",
     "test:recovery": "pnpm --filter @passness/database test:recovery && node --test scripts/recovery-artifacts.test.mjs",
