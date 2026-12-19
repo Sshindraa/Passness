@@ -1,3 +1,4 @@
+export { buildPaymentElementOptions, resolvePaymentErrorMessage } from './payment-form-helpers';
 export { CheckoutClient } from './checkout-client';
 export { CheckoutFrame } from './checkout-frame';
 export { CheckoutPageView } from './checkout-page-view';

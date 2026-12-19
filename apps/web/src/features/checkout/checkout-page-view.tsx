@@ -18,6 +18,7 @@ export interface CheckoutPageViewProps {
   currency: string;
   lines: CheckoutPageLine[];
   renterName: string;
+  customerEmail: string;
   expiresAt: string | null;
   locale: 'fr' | 'en';
 }
@@ -32,6 +33,7 @@ export function CheckoutPageView({
   currency,
   lines,
   renterName,
+  customerEmail,
   expiresAt,
   locale,
 }: CheckoutPageViewProps): ReactElement {
@@ -47,6 +49,7 @@ export function CheckoutPageView({
         currency={currency}
         lines={lines}
         renterName={renterName}
+        customerEmail={customerEmail}
         expiresAt={expiresAt}
         locale={locale}
       />

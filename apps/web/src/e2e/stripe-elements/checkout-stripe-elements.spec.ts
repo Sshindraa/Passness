@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Preuve E2E du paiement réel par Stripe Payment Element (carte de test publique Stripe).
@@ -15,7 +15,9 @@ import { expect, test, type Page } from '@playwright/test';
  *   un exemplaire publié.
  *
  * Parcours : `/fr/search` → offre → « Réserver » (hold) → `/checkout/<draft>` →
- * « Initier le paiement » → saisie carte de test dans le Payment Element → « Paiement confirmé ! ».
+ * « Initier le paiement » → saisie carte de test dans le Payment Element → « Paiement confirmé ! »,
+ * sans aucune interaction avec le bandeau Link (l'e-mail client est prérempli dans le
+ * Payment Element et une erreur de validation Stripe est toujours rendue avec un message non vide).
  * Les preuves base (webhook `payment_intent.succeeded` `PROCESSED`, booking `CONFIRMED`,
  * bloc `BOOKING` sur le même exemplaire) sont relevées hors test dans le PV daté : ce test
  * ne se connecte pas à PostgreSQL.
@@ -63,6 +65,53 @@ async function signInThroughUi(page: Page): Promise<void> {
   await page.getByLabel('Mot de passe').fill(password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 20_000 });
+}
+
+/**
+ * Le Payment Element (iframe Stripe) redimensionne son cadre quand il affiche ou masque
+ * des champs : un clic immédiat peut viser une position devenue obsolète. On amène le
+ * bouton dans le viewport puis on attend que sa position soit stable avant de cliquer.
+ */
+async function scrollAndWaitForStableButton(button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded();
+  let previousBox = await button.boundingBox();
+  await expect
+    .poll(
+      async () => {
+        const currentBox = await button.boundingBox();
+        const stable =
+          previousBox !== null &&
+          currentBox !== null &&
+          Math.abs(currentBox.y - previousBox.y) < 1 &&
+          Math.abs(currentBox.height - previousBox.height) < 1;
+        previousBox = currentBox;
+        return stable;
+      },
+      { timeout: 10_000, intervals: [200, 300, 400] },
+    )
+    .toBe(true);
+}
+
+/**
+ * Attend « Paiement confirmé ! » et échoue explicitement si une erreur applicative est
+ * affichée, en particulier si elle était vide (défaut historique : alerte `role=alert` vide).
+ */
+async function expectPaymentConfirmed(page: Page): Promise<void> {
+  const successHeading = page.getByRole('heading', { name: 'Paiement confirmé !' });
+  const inlineError = page.locator('[data-testid="payment-form-error"]');
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (await successHeading.isVisible().catch(() => false)) return;
+    if ((await inlineError.count()) > 0) {
+      const message = (await inlineError.innerText()).trim();
+      if (message.length === 0) {
+        throw new Error('Le formulaire de paiement a rendu une alerte vide.');
+      }
+      throw new Error(`Le paiement a échoué : ${message}`);
+    }
+    await page.waitForTimeout(250);
+  }
+  throw new Error('Le paiement n’a pas été confirmé dans le délai imparti.');
 }
 
 test.describe('Checkout — paiement via Stripe Payment Element (TEST)', () => {
@@ -123,24 +172,15 @@ test.describe('Checkout — paiement via Stripe Payment Element (TEST)', () => {
       await postalCode.fill(TEST_CARD_POSTAL_CODE);
     }
 
-    // Payment Element avec Link (accelerated sign-up) : laissé tel quel, le volet « Enregistrer
-    // mes informations » pré-activé fait échouer `elements.submit()` avec une erreur Stripe au
-    // message vide (constat staging 2026-12-19). Cliquer le bandeau Link bascule vers le
-    // paiement carte invité, puis la confirmation aboutit.
-    const linkBanner = paymentFrame.getByRole('button', {
-      name: /Paiement sécurisé et rapide avec Link|Secure, fast checkout with Link/i,
-    });
-    if ((await linkBanner.count()) > 0) {
-      await linkBanner.click();
-    }
-    await page.waitForTimeout(1_200);
-
-    const submitButton = page.locator('button[type="submit"]').first();
+    // Aucune interaction avec le bandeau Link : l'e-mail client est prérempli dans le
+    // Payment Element (`defaultValues.billingDetails.email`) et le paiement carte invité
+    // doit aboutir directement. On attend simplement que le bouton soit stable dans le
+    // viewport (l'iframe Stripe a fini ses redimensionnements) avant de cliquer.
+    const submitButton = page.getByRole('button', { name: /^Payer / });
     await expect(submitButton).toBeEnabled({ timeout: 30_000 });
+    await scrollAndWaitForStableButton(submitButton);
     await submitButton.click();
-    await expect(page.getByRole('heading', { name: 'Paiement confirmé !' })).toBeVisible({
-      timeout: 60_000,
-    });
+    await expectPaymentConfirmed(page);
 
     testInfo.annotations.push({ type: 'draftId', description: draftId });
     await testInfo.attach('checkout-success', {
