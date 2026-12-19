@@ -5,8 +5,8 @@
 - Le code visible, les paquets (`@passness/*`), les textes, les emails, les images et les noms de fichiers utilisent Passness.
 - Le dépôt GitHub et le dossier local sont renommés en Passness; `origin` pointe sur `Sshindraa/Passness`.
 - Les bases PostgreSQL temporaires de GitHub Actions utilisent maintenant des identifiants Passness; elles sont recréées à chaque workflow et ne partagent aucun volume local ou de production.
-- Le projet Vercel staging est `passness-staging`. L'alias vérifié `passness-staging.vercel.app` est attaché à la branche `staging` et sert la version Passness. L'ancien alias Vercel reste attaché pour préserver les consommateurs existants.
-- Le code Wrangler porte le nom `passness-staging-cron` et cible `https://passness-staging.vercel.app`. Le Worker Cloudflare n'a pas été redéployé ni vérifié après ce changement.
+- Le projet Vercel staging est `passness-staging`. L'alias vérifié `passness-staging.vercel.app` est attaché à la branche `staging` et sert la version Passness. **Vérifié le 2026-12-19** : il répond HTTP 200 ; l'ancien alias `uttily-staging.vercel.app` répond HTTP 404 `DEPLOYMENT_NOT_FOUND` et ne doit plus être utilisé (voir [runbook pré-vol staging](staging-preflight.md)).
+- Le code Wrangler porte le nom `passness-staging-cron` et cible `https://passness-staging.vercel.app`. **Vérifié le 2026-12-19** : déploiement observé dans les journaux Wrangler locaux du 2026-11-17T15:37Z (nom, variable cible, `PUT schedules`, sous-domaine `passness-staging-cron.uttily-staging.workers.dev`) ; `/health` répond HTTP 200. L'état compte Cloudflare (version, cron, secret) reste à confirmer en ligne (jeton Wrangler expiré) — procédure dans le runbook.
 
 ## Identifiants conservés volontairement
 
@@ -17,7 +17,7 @@
 | `uttily_export_version` | C'est le champ v1 déjà consommé par des téléchargements/clients existants. L'export émet maintenant les champs Passness et Uttily. | Confirmer la migration des consommateurs avant de retirer l'alias v1. |
 | `anonymized.uttily.local` | Des adresses de suppression sont déjà persistées dans PostgreSQL. | Revoir et migrer ces lignes avant de changer la génération. |
 | Noms des buckets R2 `uttily-*` | Ce sont des ressources Cloudflare existantes, pas des alias de marque. | Créer les buckets Passness, copier et contrôler les objets, basculer la configuration puis conserver l'ancien bucket durant la rétention prévue. |
-| Conteneur `uttily-worker-staging` et dossier `/home/deploy/uttily-staging-worker` sur `sokar` | Renommés le 18 novembre 2026 en `passness-worker-staging` et `passness-staging-worker`. Vérifié sur `sokar` : `/opt/uttily` et `systemd/uttily-worker.service` n'existent pas. Cloudflare ne contient que `passness-staging-cron`. | Au retour de la base staging, contrôler que le worker tourne avec `WORKER_INTERVAL_MS=900000`. |
+| Conteneur `uttily-worker-staging` et dossier `/home/deploy/uttily-staging-worker` sur `sokar` | Renommés le 18 novembre 2026 en `passness-worker-staging` et `passness-staging-worker`. Vérifié sur `sokar` : `/opt/uttily` et `systemd/uttily-worker.service` n'existent pas. Cloudflare ne contient que `passness-staging-cron`. | **Vérifié le 2026-12-19** : le processus worker tourne avec `WORKER_INTERVAL_MS=900000` ; `.env.worker` a été aligné de `60000` à `900000` (9/9 variables identiques par empreinte, sauvegarde `.env.worker.bak-20261219-192937`). L'environnement du conteneur en cours est figé dans sa configuration Docker (créé depuis un fichier temporaire supprimé) : une modification de `.env.worker` exige de recréer le conteneur. Voir [runbook pré-vol staging](staging-preflight.md). |
 | Compte Clerk `uttily-staging-e2e+clerk_test@…`, `uttily-demo-rental`, `Uttily Demo Rental` | Ce sont des identifiants de test externes potentiellement utilisés dans Clerk et la base staging. | Renommer les objets dans Clerk et PostgreSQL avant d'actualiser les fixtures et la documentation. |
 | Commentaires dans `drizzle/0002`, `0004`, `0008`, `0010` | Ils font partie de migrations déjà appliquées; les réécrire altérerait l'historique du schéma. | Les conserver comme provenance historique. |
 | Anciennes URLs et noms dans les comptes-rendus de déploiement | Ils décrivent l'état réel au moment des tests. | Les conserver dans les comptes-rendus historiques; mettre à jour les runbooks actifs séparément. |
@@ -32,3 +32,29 @@
 - Vérifier les domaines d'envoi Resend, l'endpoint webhook Stripe et l'état du Worker avant de basculer ces services. Ces fournisseurs n'ont pas été modifiés ici.
 - Le checkout local principal comporte des changements non committés; ne pas le réinitialiser ni le pousser en bloc. La PR #90 est fusionnée; les étapes restantes sont la redirection DNS Cloudflare, les opérations Worker/Resend/Stripe et le suivi de la PR #86.
 - Clerk est retiré par ADR-047 : plus aucun réglage Clerk à faire pour le renommage.
+
+## État staging vérifié le 2026-12-19
+
+Détail, sorties expurgées et procédure avant chaque smoke :
+[`staging-preflight.md`](staging-preflight.md) et
+[PV du 2026-12-19](../implementation/pv-staging-config-post-renommage-2026-12-19.md).
+
+- **Alias** : `passness-staging.vercel.app` HTTP 200 ; `uttily-staging.vercel.app`
+  HTTP 404 `DEPLOYMENT_NOT_FOUND`.
+- **Webhooks Stripe TEST** : `we_1U4rTwBT4FohmAAFCuZKzggW` (platform) et
+  `we_1U8lBkBT4FohmAAFGyfuF8Vx` (connect) sont `enabled`, `livemode=false` et
+  pointent vers `https://passness-staging.vercel.app/api/webhooks/stripe/{platform,connect}`.
+  Les descriptions Stripe gardent l'étiquette historique « Uttily staging ».
+- **Scheduler Cloudflare** : source `passness-staging-cron` (`*/15 * * * *`,
+  cible `passness-staging.vercel.app`) ; `/health` HTTP 200 sur
+  `passness-staging-cron.uttily-staging.workers.dev` ; vérification compte
+  Cloudflare en ligne non réalisée (jeton Wrangler expiré).
+- **Worker sokar** : processus `node dist/index.js` (PID 986524) avec
+  `WORKER_INTERVAL_MS=900000` ; source réelle = configuration Docker du
+  conteneur (fichier temporaire `worker-staging.env` supprimé) ; `.env.worker`
+  réconcilié à `900000`.
+- **Fixture démo** : produit `871e5685-202c-4a6e-a66a-d9eed17ad923`
+  « Kayak de démonstration » (`kayak-demo-staging`), catégorie commerciale
+  `kayak`, `PUBLISHED`, 4 photos, lieux Annecy Centre et Lyon Confluence.
+  Corrigé via `pnpm db:seed:staging-demo` (script fail-closed). Recherche
+  publique vérifiée non vide à Lyon et Annecy.

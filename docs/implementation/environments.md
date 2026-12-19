@@ -140,9 +140,11 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 
 - Web : projet Vercel `passness-staging`; l'alias `https://passness-staging.vercel.app`
   est attaché à la branche `staging`. L'ancien alias `uttily-staging.vercel.app`
-  reste attaché pour compatibilité. Le domaine public `passness.com` sert encore
-  le déploiement de `main` avec l'ancien titre; voir
-  [`passness-rename-migration.md`](../operations/passness-rename-migration.md).
+  renvoie HTTP 404 `DEPLOYMENT_NOT_FOUND` (vérifié le 2026-12-19) et ne doit
+  plus être utilisé. Le domaine public `passness.com` sert encore le déploiement
+  de `main` avec l'ancien titre; voir
+  [`passness-rename-migration.md`](../operations/passness-rename-migration.md) et
+  le [runbook pré-vol staging](../operations/staging-preflight.md).
 - Base : Neon (branche de staging), région européenne.
 - Documents : bucket Cloudflare R2 privé `uttily-staging-documents`,
   juridiction européenne ; l'endpoint régional est dérivé par l'adaptateur et
@@ -150,17 +152,32 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 - Photos produit : bucket Cloudflare R2 privé dédié, configuré par
   `R2_PHOTOS_BUCKET_NAME` ; aucune URL R2 n'est exposée au navigateur, les
   lectures passent par les routes applicatives contrôlées.
-- Emails : domaine Resend `sokar.tech` vérifié, expéditeur
-  `Passness <noreply@sokar.tech>` et template de confirmation publié.
+- Emails : Resend TEST/staging ; l'environnement worker observé le 2026-12-19
+  porte `RESEND_FROM_EMAIL=Passness <noreply@passness.com>` et le smoke a livré
+  vers le sink `delivered@resend.dev`. Le domaine `sokar.tech` mentionné dans
+  les rapports antérieurs n'est plus la valeur observée du worker ; aucun
+  domaine n'a été modifié dans ce lot.
 - Worker : conteneur `passness-worker-staging` isolé sur l'hôte staging existant,
-  avec credentials R2/Resend hors dépôt et droits minimaux.
+  avec credentials R2/Resend hors dépôt et droits minimaux. `WORKER_INTERVAL_MS=900000`
+  dans `.env.worker` (réconcilié le 2026-12-19) et dans le processus en cours ;
+  l'environnement du conteneur est figé à sa création depuis un fichier
+  temporaire supprimé, donc une modification de `.env.worker` exige de recréer
+  le conteneur. Voir le [runbook pré-vol staging](../operations/staging-preflight.md).
 - Scheduler : toutes les 15 minutes (`*/15 * * * *`, pour laisser la base Neon se mettre en veille), la configuration source définit `passness-staging-cron` et cible
-  `https://passness-staging.vercel.app`. Le déploiement Cloudflare après ce
-  renommage n'a pas été vérifié; l'ancien Worker peut encore tourner. Ne pas le
-  supprimer avant d'avoir contrôlé le Worker et ses appels `/api/cron/*` avec
-  `CRON_SECRET`. Les Cron Jobs Vercel restent désactivés pour le plan Hobby.
+  `https://passness-staging.vercel.app`. Le déploiement du 2026-11-17T15:37Z est
+  attesté par les journaux Wrangler locaux et `/health` répond HTTP 200 sur
+  `passness-staging-cron.uttily-staging.workers.dev` (vérifié 2026-12-19).
+  L'état compte Cloudflare (version, cron, secret) reste à confirmer en ligne
+  (jeton Wrangler expiré le 2026-12-19) avant un smoke qui dépend du scheduler.
+  Ne pas supprimer l'ancien Worker avant ce contrôle. Les Cron Jobs Vercel
+  restent désactivés pour le plan Hobby.
 - Variables : configurées dans le projet Vercel et Neon.
 - Aucune donnée de production.
+- Fixture de démonstration staging : produit unique `871e5685-202c-4a6e-a66a-d9eed17ad923`
+  « Kayak de démonstration » (`kayak-demo-staging`), catégorie commerciale
+  `kayak`, publié à Annecy Centre et Lyon Confluence. Corrigé le 2026-12-19 via
+  `pnpm db:seed:staging-demo` (script fail-closed, sans conversion des produits
+  historiques `equipment`).
 - Le premier smoke test connecté R2/Resend/worker est consigné dans
   `docs/implementation/g8a-staging-r2-resend-worker-smoke-test.md`.
 - Le smoke test authentifié Web complet et les preuves de rollback sont consignés

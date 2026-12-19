@@ -1,0 +1,229 @@
+# Runbook — Pré-vol staging Passness (alias, webhooks TEST, scheduler, worker, fixture)
+
+**Portée** : staging uniquement — Vercel `passness-staging`, branche Neon staging,
+Stripe TEST, Worker Cloudflare `passness-staging-cron`, worker Docker sur `sokar`.
+Aucune production, aucune clé LIVE, aucun secret dans les sorties ou les rapports.
+
+À exécuter **avant chaque smoke staging**. Les constats datés du 2026-12-19 sont
+la photographie de référence ; les valeurs volatiles (Réponses HTTP, dates
+libres, état Neon) doivent être revérifiées à chaque passage.
+
+## 1. État vérifié le 2026-12-19
+
+### 1.1 Alias Vercel staging
+
+| URL | Résultat observé | Statut |
+| --- | --- | --- |
+| `https://passness-staging.vercel.app/api/auth/ok` | HTTP 200 | Alias à utiliser pour tous les webhooks et contrôles |
+| `https://uttily-staging.vercel.app/api/auth/ok` | HTTP 404, en-tête `x-vercel-error: DEPLOYMENT_NOT_FOUND` | Alias hérité **inutilisable** ; ne pas s'y fier |
+
+L'ancien alias `uttily-staging.vercel.app` n'est plus servi (vérifié à
+`2026-12-19T19:24Z` et `19:31Z`). Les documents qui le décrivaient comme
+« conservé pour compatibilité » sont datés : il ne faut pas l'utiliser comme
+cible webhook, URL publique ou base de retour Stripe.
+
+### 1.2 Webhooks Stripe TEST
+
+Contrôle réalisé via l'API Stripe TEST le `2026-12-19T19:31:04Z` (sortie
+expurgée, sans secret de signature) :
+
+| Endpoint | URL | Statut | Livemode | Événements abonnés |
+| --- | --- | --- | --- | --- |
+| `we_1U4rTwBT4FohmAAFCuZKzggW` (platform) | `https://passness-staging.vercel.app/api/webhooks/stripe/platform` | `enabled` | `false` | `payment_intent.succeeded`, `requires_action`, `processing`, `payment_failed`, `canceled`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed` |
+| `we_1U8lBkBT4FohmAAFGyfuF8Vx` (connect) | `https://passness-staging.vercel.app/api/webhooks/stripe/connect` | `enabled` | `false` | `account.updated` |
+
+- Les URL avaient été corrigées manuellement pendant le smoke du 2026-12-19
+  (elles pointaient vers `uttily-staging.vercel.app`, en 404) ; les secrets de
+  signature (`whsec_…`) n'ont pas été affichés ni modifiés dans ce lot.
+- Les descriptions Stripe contiennent encore l'étiquette historique
+  « Uttily staging … » ; c'est purement descriptif, sans effet fonctionnel.
+- Commande de contrôle (la clé TEST reste dans l'environnement, jamais dans la
+  commande) :
+
+```bash
+curl -sS -u "$STRIPE_SECRET_KEY:" "https://api.stripe.com/v1/webhook_endpoints?limit=10" \
+  | jq -r '.data[] | [.id, .url, .status, (.livemode|tostring), (.enabled_events|join(","))] | @tsv'
+```
+
+Attendu : exactement ces deux endpoints, URL `passness-staging.vercel.app`,
+`enabled`, `false`, et aucun autre endpoint TEST pointant vers `uttily-staging`.
+
+### 1.3 Scheduler Cloudflare
+
+- Configuration source (`apps/staging-cron/wrangler.toml`) :
+  - nom `passness-staging-cron` ;
+  - cron `*/15 * * * *` (laisse la base Neon se mettre en veille) ;
+  - variable `CRON_TARGET_URL=https://passness-staging.vercel.app` ;
+  - le Worker appelle séquentiellement `/api/cron/expire-holds`,
+    `/api/cron/reconcile-payments`, `/api/cron/process-compensations`,
+    `/api/cron/process-refund-requests` avec `Authorization: Bearer <CRON_SECRET>`
+    (secret Worker identique au `CRON_SECRET` Vercel staging, non affiché).
+- Contrôle en ligne possible : `GET https://passness-staging-cron.uttily-staging.workers.dev/health`
+  → HTTP 200 `ok` observé le `2026-12-19T19:28:32Z` et `19:31:44Z`. Le
+  sous-domaine `workers.dev` conserve le slug de compte historique
+  `uttily-staging` ; le nom logique du Worker est bien `passness-staging-cron`.
+- Preuve de déploiement consultée localement (journaux Wrangler du
+  `2026-11-17T15:37:13Z`) : `Uploaded passness-staging-cron`,
+  `env.CRON_TARGET_URL ("https://passness-staging.vercel.app")`,
+  `PUT …/scripts/passness-staging-cron/schedules`, URL
+  `https://passness-staging-cron.uttily-staging.workers.dev`.
+- **Non vérifié en ligne le 2026-12-19** : l'état compte Cloudflare (version
+  déployée, déclencheur et valeur du secret) n'a pas pu être relu car le jeton
+  OAuth Wrangler local est expiré (`wrangler whoami` → non connecté, session
+  non interactive). À contrôler dans le dashboard Cloudflare ou après
+  `wrangler login` (`wrangler deployments list --name passness-staging-cron`
+  puis onglet Triggers/Settings) avant un smoke qui dépend des crons.
+  Ne pas supprimer ni redéployer le Worker à l'aveugle.
+
+### 1.4 Environnement réel du worker staging (`sokar`)
+
+- Processus observé : PID `986524`, utilisateur `deploy` (uid 1001),
+  `node dist/index.js`, démarré le `2026-11-18T22:04:49+01:00` (21:04:49Z),
+  `cwd=/app`, cgroup
+  `docker-a7b515583f1e9a47201dff19d560b2471c8a7cb11452a45ec70d7e1bc93bcfa9.scope`
+  (conteneur renommé `passness-worker-staging` d'après l'historique de
+  déploiement ; `docker ps/inspect` n'est pas accessible à `deploy` sans mot de
+  passe sudo).
+- Environnement lu dans `/proc/986524/environ` (clés seulement pour les
+  secrets) : les 9 variables fournisseur (`DATABASE_URL`, `R2_ACCOUNT_ID`,
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `RESEND_API_KEY`,
+  `RESEND_FROM_EMAIL`, `RESEND_BOOKING_CONFIRMED_TEMPLATE_ID`,
+  `WORKER_INTERVAL_MS`) plus les variables d'image Node (`NODE_ENV=production`,
+  etc.).
+- Valeurs non sensibles observées : `NODE_ENV=production`,
+  `WORKER_INTERVAL_MS=900000`, `R2_BUCKET_NAME=uttily-staging-documents`
+  (bucket historique conservé), `RESEND_FROM_EMAIL=Passness <noreply@passness.com>`.
+- **Source réelle de l'environnement** : aucun fichier d'environnement n'est monté
+  dans le conteneur (`/app/.env*` absent, aucun bind mount `.env` dans
+  `/proc/986524/mountinfo`). Le conteneur a été recréé le 2026-11-18 avec
+  `docker run --env-file /home/deploy/worker-staging.env`, fichier temporaire
+  généré depuis l'ancien conteneur avec `WORKER_INTERVAL_MS=900000`, puis
+  supprimé après le démarrage. Docker a figé cet environnement dans la
+  configuration du conteneur : un simple `docker restart` ne relit **pas**
+  `.env.worker`.
+- Dérive constatée et corrigée le `2026-12-19T19:29:37Z` :
+  `/home/deploy/passness-staging-worker/.env.worker` contenait
+  `WORKER_INTERVAL_MS=60000` ; il a été passé à `WORKER_INTERVAL_MS=900000`
+  (mode 600, sauvegarde `.env.worker.bak-20261219-192937`). Comparaison par
+  empreintes : 9/9 variables identiques entre le fichier et le processus
+  (`SAME`), aucune clé en écart. Le processus n'a pas été redémarré (il avait
+  déjà 900000 en mémoire).
+- Pour modifier l'environnement réel : recréer le conteneur avec
+  `--env-file /home/deploy/passness-staging-worker/.env.worker` en conservant
+  les options de durcissement (`--user 1001:1001 --read-only --cap-drop ALL
+  --security-opt no-new-privileges:true`, limites mémoire/CPU, `--init`).
+  Ne jamais afficher ni `source` le fichier.
+- Contrôle rapide (sans secret) :
+
+```bash
+ssh sokar '
+  pid=$(pgrep -u deploy -f "^node dist/index\.js$");
+  echo "pid=$pid started=$(ps -o lstart= -p "$pid")";
+  tr "\0" "\n" < /proc/$pid/environ | grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL|NODE_ENV)=" | sort;
+  grep -E "^(WORKER_INTERVAL_MS|R2_BUCKET_NAME|RESEND_FROM_EMAIL)=" /home/deploy/passness-staging-worker/.env.worker | sort
+'
+```
+
+Attendu : `WORKER_INTERVAL_MS=900000` des deux côtés ; pour la parité complète,
+comparer les empreintes des 9 clés (commande utilisée le 2026-12-19) ou
+recréer le conteneur si un doute subsiste. Ne pas se fier au seul
+`docker restart`.
+
+### 1.5 Fixture de démonstration staging
+
+Décision du 2026-12-19 : le produit de démonstration staging est un produit
+unique partagé par les lieux `annecy-centre` et `lyon-confluence`. Son ancienne
+catégorie `equipment` est un fallback historique exclu des slugs commerciaux :
+la recherche publique ne pouvait renvoyer aucune offre. La correction durable
+est portée par un script de fixture dédié, idempotent et fail-closed :
+
+- `packages/database/scripts/seed-staging-demo.mjs`, exposé par
+  `pnpm db:seed:staging-demo` ;
+- garde-fous : `PASSNESS_STAGING_FIXTURE=1`, `NODE_ENV !== 'production'`,
+  variable cible dédiée `PASSNESS_STAGING_DATABASE_URL` refusant toute base
+  locale ; aucune valeur de secret en argument ;
+- effet : cible l'organisation `uttily-demo-rental` et le produit
+  `public_id=871e5685-202c-4a6e-a66a-d9eed17ad923`, le rattache à la catégorie
+  commerciale active `kayak`, le nomme « Kayak de démonstration »
+  (`slug=kayak-demo-staging`), sans modifier `publication_status`, les photos
+  ni les prix ; échoue si le produit n'est pas `PUBLISHED` avec au moins 3
+  photos `AVAILABLE` ou si le résultat ne cible pas `kayak`.
+- Aucune migration SQL ni conversion des produits historiques `equipment` en
+  production : le seed local `seed-local.mjs` utilise déjà `kayak`. La
+  correction ne s'applique qu'à la fixture staging via le script.
+
+Application observée le `2026-12-19T19:30:36Z` sur la branche Neon staging
+(rejouée à l'identique le `19:35:27Z`, idempotente) :
+
+- organisation `uttily-demo-rental` ;
+- produit `871e5685-202c-4a6e-a66a-d9eed17ad923` → « Kayak de démonstration »,
+  `slug=kayak-demo-staging`, catégorie `kayak`, `PUBLISHED`, 4 photos
+  `AVAILABLE` ;
+- variante `Standard` (public `dc3f54d5-bdc2-4cee-abd7-01b01ebec594`), plans
+  `DAILY` 8 500 c EUR actifs à Annecy et Lyon ;
+- exemplaires `DEMO-KAYAK-001` (Annecy) et `LYON-E2E-001` (Lyon) ;
+- destinations actives `lyon` (`e25dc3a4-3521-42b5-ba2c-7978ab24e4dd`) et
+  `uttily-demo-annecy` (`00b95a61-a457-4585-a3a5-e5dc4258d9e7`).
+
+Preuve de recherche publique (API staging, `2026-12-19T19:31Z`) :
+
+- Lyon, `2031-06-02 → 2031-06-04` : 1 offre, « Kayak de démonstration » chez
+  « Passness Lyon Confluence », 181,90 € TTC (base 170,00 € + frais client
+  11,90 €, règle `split-13-7-v1`, 2 jours) ; page `/fr/search` → « 1 offre
+  disponible ».
+- Annecy, `2031-05-12 → 2031-05-14` : 1 offre, même produit chez « Uttily Annecy
+  Centre », 181,90 € TTC.
+- Lyon, `2031-05-12 → 2031-05-14` : 0 offre attendu (la réservation `CONFIRMED`
+  du smoke du 2026-12-19 bloque `LYON-E2E-001` du 12 au 13 mai 2031 avec
+  buffers) — ce n'est pas une régression de la fixture. Choisir des dates
+  libres pour le smoke.
+
+Commande de contrôle :
+
+```bash
+NODE_ENV=test PASSNESS_STAGING_FIXTURE=1 \
+PASSNESS_STAGING_DATABASE_URL="$STAGING_DATABASE_URL" \
+pnpm db:seed:staging-demo
+
+curl -sS "https://passness-staging.vercel.app/api/public/search?locale=fr&destinationPublicId=e25dc3a4-3521-42b5-ba2c-7978ab24e4dd&intent=DAY_RANGE&startDate=2031-06-02&endDateExclusive=2031-06-04" \
+  | jq -r '{count:(.items|length), first:(.items[0]|{productName,locationName,city,price})}'
+```
+
+Attendu : `Staging demo fixture applied: … category=kayak publicationStatus=PUBLISHED photos=4 locations=annecy-centre,lyon-confluence`,
+puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
+
+## 2. Checklist avant chaque smoke
+
+1. **Alias Web** : `curl -sS -o /dev/null -w "%{http_code}\n" https://passness-staging.vercel.app/api/auth/ok`
+   → `200`. Vérifier que le déploiement servi correspond au SHA attendu
+   (dashboard Vercel ou PV de déploiement) ; ne jamais cibler `uttily-staging`.
+2. **Webhooks Stripe TEST** : lancer la commande §1.2 ; les deux endpoints
+   doivent être `enabled`, `livemode=false`, et pointer sur
+   `https://passness-staging.vercel.app/api/webhooks/stripe/{platform,connect}`.
+   Si un événement reste `pending_webhooks=1`, corriger l'URL TEST, puis rejouer
+   via `stripe events resend <evt_id>` (idempotence applicative).
+3. **Scheduler Cloudflare** : `curl -sS https://passness-staging-cron.uttily-staging.workers.dev/health`
+   → `ok`. Si le jeton Wrangler est valide, vérifier en plus le nom, le cron
+   `*/15 * * * *`, `CRON_TARGET_URL=https://passness-staging.vercel.app` et la
+   présence de `CRON_SECRET` ; sinon noter explicitement « scheduler non
+   vérifié en ligne » dans le PV du smoke.
+4. **Worker** : lancer le contrôle §1.4 ; exiger `WORKER_INTERVAL_MS=900000`
+   dans le processus **et** dans `.env.worker`, et la parité des 9 clés. Se
+   souvenir qu'une modification de fichier n'agit qu'après recréation du
+   conteneur.
+5. **Fixture de démonstration** : lancer §1.5 (idempotent) puis la recherche
+   publique sur des dates libres à Lyon et Annecy ; exiger au moins 1 offre
+   avec catégorie `kayak` (jamais `equipment`).
+6. **Base** : `SELECT count(*) FROM drizzle.__drizzle_migrations` sur la
+   branche staging = 64 au 2026-12-19 ; doit correspondre aux migrations du SHA
+   déployé. Vérifier qu'aucune donnée de production n'est utilisée.
+
+## 3. Interdits
+
+- Aucune modification de production, aucun paiement LIVE, aucune clé LIVE.
+- Aucun secret (clé Stripe, secret webhook, `DATABASE_URL`, `CRON_SECRET`,
+  credentials R2/Resend/Cloudflare) dans un fichier versionné, une carte ou un
+  rapport.
+- Ne pas fusionner la PR #94 dans le cadre de ce runbook.
+- Ne pas convertir en masse les produits historiques `equipment` : seule la
+  fixture staging passe par `seed-staging-demo.mjs`.
