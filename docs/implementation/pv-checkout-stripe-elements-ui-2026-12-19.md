@@ -51,11 +51,14 @@ Contrôles complémentaires : `payment_webhook_events.status=PROCESSED`, `bookin
 
 - `checkout-stripe-elements-success.png` (espace de travail `t_97fb403d/evidence/`, joint à la carte) : écran « Paiement confirmé ! » de la réservation `e3493963-d708-402d-9cc5-06769aa2cb56` (exécution de mise au point du `2026-12-19T21:07:05Z`, même écran validé par l'assertion du test officiel). Aucune donnée de carte, aucun e-mail, aucun identifiant sensible visible.
 
-## 4. Constat UX découvert — Stripe Link / `elements.submit()` à message vide
+## 4. Constat UX initial — Stripe Link / `elements.submit()` (corrigé par la carte `t_667bb445`)
 
-- Avec le Payment Element tel que configuré en staging (Link activé, volet « Enregistrer mes informations pour un paiement plus rapide » pré-activé), un clic sur « Payer » sans interaction préalable avec le bandeau « Paiement sécurisé et rapide avec Link » fait échouer `elements.submit()` : Stripe renvoie une erreur de validation dont `message` est vide. Côté application, `error.message ?? copy.paymentForm.verifyDetails` conserve la chaîne vide → une alerte `<p role="alert">` vide est rendue, aucun message n'est affiché, le bouton redevient actif et le PaymentIntent reste `requires_payment_method` (aucun paiement tenté). Constat reproductible (3 essais, 21:11–21:22 UTC).
-- Après clic sur le bandeau Link (geste UI standard), le paiement carte invité aboutit normalement (écran « Paiement confirmé !»). Le test automatisé effectue ce clic ; il n'y a ni modification applicative ni contournement du paiement.
-- Défaut UX/affichage distinct de la preuve : carte de suivi créée `t_667bb445` (assignée `passness-dev`) pour corriger le message vide et le comportement Link (préremplir l'e-mail client, désactiver Link si non voulu, ou garantir un message d'erreur non vide).
+> **Correction du 2026-12-19 (carte `t_667bb445`, PV `pv-checkout-link-fix-2026-12-19.md`)** : l'analyse ci-dessous attribuait l'échec à une erreur de validation Stripe au message vide. L'instrumentation de `Stripe()` / `elements.submit()` / `confirmPayment()` montre que l'alerte `<p role="alert">` vide observée par les sondes Playwright était `#__next-route-announcer__` (route announcer Next.js, toujours présent et vide) et que le clic Playwright sur « Payer » n'atteignait pas le bouton (hors viewport, iframe Stripe en cours de redimensionnement après saisie carte) : `elements.submit()` n'était jamais appelé. Le correctif `ee4c1bf` préremplit l'e-mail client dans le Payment Element (`defaultValues.billingDetails.email`, le bandeau Link disparaît), garantit des messages d'erreur non vides et garde le formulaire monté sur erreur de validation ; le test Playwright n'effectue plus de clic sur le bandeau Link.
+
+- Constat initial (conservé) : avec le Payment Element tel que configuré en staging (Link activé, volet « Enregistrer mes informations pour un paiement plus rapide » pré-activé), un clic sur « Payer » sans interaction préalable avec le bandeau « Paiement sécurisé et rapide avec Link » n'aboutissait pas : aucune alerte affichée (seule l'alerte vide du route announcer Next.js était présente dans le DOM), le bouton restait actif et le PaymentIntent restait `requires_payment_method` (aucun paiement tenté). Constat reproductible (3 essais, 21:11–21:22 UTC).
+- Après clic sur le bandeau Link (geste UI standard), le paiement carte invité aboutissait normalement (écran « Paiement confirmé !»). Le test automatisé effectuait ce clic ; il n'y avait ni modification applicative ni contournement du paiement.
+
+
 
 ## 5. Artefacts staging créés par cette carte (pour nettoyage — carte `t_df5ecf64`)
 
