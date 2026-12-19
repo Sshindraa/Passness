@@ -32,6 +32,11 @@ const PUBLIC_ROUTES = [
   // Ils doivent rester accessibles sans session Passness pour que Stripe puisse
   // les livrer à l'application.
   '/api/webhooks/stripe(.*)',
+  // Les routes cron sont authentifiées par le secret partagé CRON_SECRET
+  // (header Authorization: Bearer) vérifié dans chaque route, fail-closed.
+  // Elles doivent rester accessibles sans session Passness pour que le
+  // scheduler Cloudflare puisse les appeler.
+  '/api/cron(.*)',
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/forgot-password(.*)',
