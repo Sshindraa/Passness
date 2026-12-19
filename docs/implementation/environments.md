@@ -178,6 +178,13 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   `kayak`, publié à Annecy Centre et Lyon Confluence. Corrigé le 2026-12-19 via
   `pnpm db:seed:staging-demo` (script fail-closed, sans conversion des produits
   historiques `equipment`).
+- Nettoyage des artefacts de smoke : procédure fail-closed
+  [`staging-smoke-cleanup.md`](../operations/staging-smoke-cleanup.md) et script
+  `pnpm db:cleanup:staging-smoke` (dry-run par défaut, `--apply` après
+  checkpoint vérifié et validation Hamza ; aucune suppression exécutée au
+  2026-12-19). Rollback staging (Vercel, worker, Better Auth → Clerk, Neon
+  provider) : [`staging-rollback.md`](../operations/staging-rollback.md),
+  documenté et non exercé.
 - Le premier smoke test connecté R2/Resend/worker est consigné dans
   `docs/implementation/g8a-staging-r2-resend-worker-smoke-test.md`.
 - Le smoke test authentifié Web complet et les preuves de rollback sont consignés

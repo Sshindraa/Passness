@@ -192,6 +192,20 @@ curl -sS "https://passness-staging.vercel.app/api/public/search?locale=fr&destin
 Attendu : `Staging demo fixture applied: … category=kayak publicationStatus=PUBLISHED photos=4 locations=annecy-centre,lyon-confluence`,
 puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
 
+### 1.6 Nettoyage des artefacts de smoke et rollback staging
+
+- Les artefacts créés par les smokes (compte synthétique, brouillons,
+  réservations, chaîne documents/outbox/notifications, fixture Lyon) ne sont
+  **pas supprimés** sans checkpoint vérifié et validation explicite de Hamza.
+  La procédure fail-closed, le script et la liste des IDs sont dans
+  [`staging-smoke-cleanup.md`](staging-smoke-cleanup.md) ; commande
+  `pnpm db:cleanup:staging-smoke` (dry-run par défaut, `--apply` après
+  checkpoint). Aucune suppression n'a été exécutée sur staging au 2026-12-19.
+- Le rollback staging (Web Vercel, worker `sokar`, Better Auth → Clerk,
+  restauration Neon = dépendance provider) est décrit dans
+  [`staging-rollback.md`](staging-rollback.md) ; il est documenté mais **non
+  exercé** à ce jour.
+
 ## 2. Checklist avant chaque smoke
 
 1. **Alias Web** : `curl -sS -o /dev/null -w "%{http_code}\n" https://passness-staging.vercel.app/api/auth/ok`
@@ -217,6 +231,10 @@ puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
 6. **Base** : `SELECT count(*) FROM drizzle.__drizzle_migrations` sur la
    branche staging = 64 au 2026-12-19 ; doit correspondre aux migrations du SHA
    déployé. Vérifier qu'aucune donnée de production n'est utilisée.
+7. **Artefacts de smoke** : après chaque smoke, relever les IDs créés (compte,
+   brouillons, réservations, paiements) et les nettoyer uniquement via
+   [`staging-smoke-cleanup.md`](staging-smoke-cleanup.md) (dry-run, checkpoint
+   vérifié, validation Hamza). Ne jamais supprimer à la main.
 
 ## 3. Interdits
 
