@@ -6,6 +6,7 @@ export const CRON_PATHS = Object.freeze([
 ]);
 
 const USER_AGENT = 'passness-production-cron/1';
+const HEARTBEAT_TIMEOUT_MS = 3000;
 
 export function resolveCronTargetUrl(rawTargetUrl) {
   if (!rawTargetUrl || !rawTargetUrl.trim()) {
@@ -43,6 +44,38 @@ function resolveCronSecret(rawSecret) {
   return rawSecret;
 }
 
+function resolveHeartbeatUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'https:' || !url.hostname) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function pingHeartbeat(rawUrl, fetchImpl) {
+  const heartbeatUrl = resolveHeartbeatUrl(rawUrl);
+  if (!heartbeatUrl) return;
+
+  const init = {
+    method: 'POST',
+    headers: { 'User-Agent': USER_AGENT },
+  };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    init.signal = AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS);
+  }
+
+  try {
+    await fetchImpl(heartbeatUrl, init);
+  } catch {
+    // Fail-open : jamais bloquant, jamais de log d'URL ou d'erreur.
+  }
+}
+
 export async function runScheduledJobs(env, fetchImpl = fetch, logger = console) {
   const targetUrl = resolveCronTargetUrl(env.CRON_TARGET_URL);
   const cronSecret = resolveCronSecret(env.CRON_SECRET);
@@ -75,6 +108,10 @@ export async function runScheduledJobs(env, fetchImpl = fetch, logger = console)
   if (results.some((result) => !result.ok)) {
     throw new Error('Au moins une route cron production a échoué.');
   }
+
+  // Heartbeat de liveness : uniquement si les 4 routes ont répondu 2xx.
+  // Si au moins une route échoue, aucun ping (retard = alerte). Fail-open.
+  await pingHeartbeat(env.HEARTBEAT_URL, fetchImpl);
 
   return results;
 }

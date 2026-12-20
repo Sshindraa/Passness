@@ -41,6 +41,7 @@ import { normalizeFailureCode } from './failure-codes.js';
 import type { WorkerFailureCode } from './failure-codes.js';
 import { finalizeEmailDeliveries } from './email-delivery-finalizer.js';
 import type { EmailDeliveryFinalizerResult } from './email-delivery-finalizer.js';
+import type { WorkerPipelineFailureReport } from './observability/sentry.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types — dépendances injectées et résultats.
@@ -106,6 +107,13 @@ export interface WorkerDependencies {
   readonly executeEmailFinalizer?: EmailFinalizerFn;
   /** Fonction pipeline de notifications transactionnelles (défaut : processDueNotifications). */
   readonly executeNotificationsPipeline?: NotificationPipelineFn;
+  /** Heartbeat de liveness optionnel, appelé à la fin de chaque cycle (fail-open). */
+  readonly pingHeartbeat?: () => Promise<unknown> | unknown;
+  /**
+   * Report d'un échec global de pipeline vers l'observabilité. Ne reçoit que
+   * des champs fermés (pipeline, failureCode), jamais l'erreur brute.
+   */
+  readonly reportPipelineFailure?: (report: WorkerPipelineFailureReport) => void;
 }
 
 /**
@@ -153,6 +161,18 @@ export function isPipelineGlobalFailure(
     'kind' in result &&
     result.kind === 'GLOBAL_FAILURE'
   );
+}
+
+function notifyPipelineFailure(
+  deps: WorkerDependencies,
+  pipeline: WorkerPipelineFailureReport['pipeline'],
+  failureCode: WorkerFailureCode,
+): void {
+  try {
+    deps.reportPipelineFailure?.({ pipeline, failureCode });
+  } catch {
+    // Best-effort : l'observabilité ne doit jamais altérer le cycle.
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -241,6 +261,7 @@ export async function runTransactionalDocumentsWorkerCycle(
       durationMs: docDuration,
     });
     metrics.incCycleFailuresTotal('documents');
+    notifyPipelineFailure(deps, 'documents', failureCode);
     documents = { kind: 'GLOBAL_FAILURE', failureCode };
   }
 
@@ -274,6 +295,7 @@ export async function runTransactionalDocumentsWorkerCycle(
     );
     logger.finalizerFailed({ failureCode });
     metrics.incFinalizerFailedTotal('finalizer', failureCode);
+    notifyPipelineFailure(deps, 'finalizer', failureCode);
     finalizer = { kind: 'GLOBAL_FAILURE', failureCode };
   }
 
@@ -332,6 +354,7 @@ export async function runTransactionalDocumentsWorkerCycle(
       durationMs: emailDuration,
     });
     metrics.incCycleFailuresTotal('emails');
+    notifyPipelineFailure(deps, 'emails', failureCode);
     emails = { kind: 'GLOBAL_FAILURE', failureCode };
   }
 
@@ -369,6 +392,7 @@ export async function runTransactionalDocumentsWorkerCycle(
         durationMs: Date.now() - notificationStart,
         errorCode: failureCode,
       });
+      notifyPipelineFailure(deps, 'notifications', failureCode);
       notifications = { kind: 'GLOBAL_FAILURE', failureCode };
     }
   }
@@ -387,6 +411,14 @@ export async function runTransactionalDocumentsWorkerCycle(
     durationMs: cycleDuration,
   });
   metrics.incWorkerCyclesTotal(cycleOutcome);
+
+  // Heartbeat de liveness en fin de cycle : émis même si un pipeline a échoué.
+  // Strictement fail-open : jamais bloquant pour le cycle, jamais de throw.
+  try {
+    await deps.pingHeartbeat?.();
+  } catch {
+    // Avalé : le heartbeat ne doit jamais altérer le cycle ni faire crasher le worker.
+  }
 
   return { documents, finalizer, emails, notifications };
 }

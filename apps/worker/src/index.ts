@@ -39,6 +39,14 @@ import { ConsoleWorkerLogger } from './logger.js';
 import type { WorkerMetricsCollector } from './metrics.js';
 import { InMemoryMetricsCollector } from './metrics.js';
 import { finalizeEmailDeliveries } from './email-delivery-finalizer.js';
+import { createWorkerHeartbeat, resolveWorkerHeartbeatUrl } from './observability/heartbeat.js';
+import { installProcessErrorHandlers } from './observability/handlers.js';
+import {
+  captureWorkerException,
+  captureWorkerPipelineFailure,
+  flushWorkerObservability,
+  initWorkerObservability,
+} from './observability/sentry.js';
 import { PdfLibDocumentRenderer } from './adapters/pdf-lib-document-renderer.js';
 import {
   R2ObjectStorage,
@@ -249,6 +257,7 @@ export async function createWorkerDependenciesFromEnv(
     const renderer = factories.createRenderer();
     const logger = factories.createLogger();
     const metrics = factories.createMetrics();
+    const heartbeat = createWorkerHeartbeat({ url: resolveWorkerHeartbeatUrl(env) });
 
     const dependencies: WorkerDependencies = {
       db: created.db,
@@ -261,6 +270,8 @@ export async function createWorkerDependenciesFromEnv(
       executeDocumentPipeline,
       executeTransactionalEmailPipeline,
       executeEmailFinalizer: finalizeEmailDeliveries,
+      pingHeartbeat: () => heartbeat.ping(),
+      reportPipelineFailure: captureWorkerPipelineFailure,
     };
 
     // 3. Shutdown concurrent idempotent via Promise mémorisée.
@@ -365,6 +376,8 @@ export function createWorkerDependenciesForTesting(params: {
   notificationSender?: NotificationEmailSender;
   logger?: WorkerLogger;
   metrics?: WorkerMetricsCollector;
+  pingHeartbeat?: WorkerDependencies['pingHeartbeat'];
+  reportPipelineFailure?: WorkerDependencies['reportPipelineFailure'];
 }): WorkerDependencies {
   return {
     db: params.db,
@@ -377,6 +390,10 @@ export function createWorkerDependenciesForTesting(params: {
     executeDocumentPipeline,
     executeTransactionalEmailPipeline,
     executeEmailFinalizer: finalizeEmailDeliveries,
+    ...(params.pingHeartbeat ? { pingHeartbeat: params.pingHeartbeat } : {}),
+    ...(params.reportPipelineFailure
+      ? { reportPipelineFailure: params.reportPipelineFailure }
+      : {}),
   };
 }
 
@@ -567,9 +584,11 @@ export interface StartWorkerOptions {
   readonly intervalMs?: number;
   readonly batchLimit?: number;
   readonly signal?: AbortSignal;
+  readonly env?: NodeJS.ProcessEnv;
   readonly createRuntime?: () => Promise<WorkerRuntime>;
   readonly signalSource?: SignalSource;
   readonly runLoop?: RunLoopFn;
+  readonly installProcessErrorHandlers?: boolean;
 }
 
 // Défaut production : 1 s. Staging : régler WORKER_INTERVAL_MS (voir .env.example).
@@ -583,12 +602,16 @@ const DEFAULT_WORKER_INTERVAL_MS = 1000;
  * comportement sans lancer un vrai processus.
  */
 export async function startWorker(options?: StartWorkerOptions): Promise<void> {
+  const env = options?.env ?? process.env;
   const intervalMs =
-    options?.intervalMs ?? resolveWorkerIntervalMs(process.env, DEFAULT_WORKER_INTERVAL_MS);
+    options?.intervalMs ?? resolveWorkerIntervalMs(env, DEFAULT_WORKER_INTERVAL_MS);
   const batchLimit = options?.batchLimit ?? 10;
-  const createRuntime = options?.createRuntime ?? createWorkerDependenciesFromEnv;
+  const createRuntime = options?.createRuntime ?? (() => createWorkerDependenciesFromEnv({ env }));
   const signalSource = options?.signalSource ?? processSignalSource;
   const runLoop = options?.runLoop ?? runWorkerLoop;
+
+  // Initialisation Sentry conditionnelle (no-op sans SENTRY_DSN).
+  initWorkerObservability(env);
 
   const controller = new AbortController();
   let signalReceived = false;
@@ -636,6 +659,11 @@ export async function startWorker(options?: StartWorkerOptions): Promise<void> {
     }
   }
 
+  let disposeErrorHandlers: (() => void) | null = null;
+  if (options?.installProcessErrorHandlers !== false) {
+    disposeErrorHandlers = installProcessErrorHandlers();
+  }
+
   try {
     await runLoop(runtime.dependencies, {
       intervalMs,
@@ -643,11 +671,13 @@ export async function startWorker(options?: StartWorkerOptions): Promise<void> {
       signal: controller.signal,
     });
   } finally {
+    disposeErrorHandlers?.();
     signalSource.removeListener('SIGTERM', onSignal);
     signalSource.removeListener('SIGINT', onSignal);
     if (externalOnAbort && options?.signal) {
       options.signal.removeEventListener('abort', externalOnAbort);
     }
+    await flushWorkerObservability(1000);
     await runtime.shutdown();
   }
 }
@@ -662,11 +692,17 @@ const isMainModule = (() => {
 })();
 
 if (isMainModule) {
-  startWorker().catch((e) => {
+  startWorker().catch(async (e) => {
     if (e instanceof WorkerConfigurationError || e instanceof WorkerIntervalConfigurationError) {
       console.error(`Worker: configuration invalide — ${e.message}`);
     } else {
       console.error('Worker: erreur inattendue lors du démarrage.');
+    }
+    try {
+      captureWorkerException(e, { mechanism: 'uncaughtException' });
+      await flushWorkerObservability(1000);
+    } catch {
+      // Best-effort.
     }
     process.exitCode = 1;
   });
