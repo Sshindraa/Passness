@@ -203,18 +203,50 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 
 ## Production
 
-- Web : Vercel (production).
-- Base : Neon (branche principale), région européenne.
-- Worker : l'environnement du worker de production (distinct des variables Web
-  Vercel) doit inclure `PUBLIC_APP_URL` (URL HTTPS publique de production) et
-  `SUPPORT_EMAIL` **avant le cutover** ; sinon les emails transactionnels
-  échouent en `NODE_ENV=production` (`getEmailBrandConfig()`, puis
-  `FAILED` / `MAX_RETRIES_EXCEEDED` après 5 essais). Prérequis à vérifier par
-  l'opérateur (noms de clés + empreintes, sans afficher les valeurs) et à
-  valider par Hamza avant bascule — voir
-  [`pv-worker-staging-email-brand-2026-12-19.md`](pv-worker-staging-email-brand-2026-12-19.md)
-  et [`staging-preflight.md`](../operations/staging-preflight.md) § 4.
-- Variables : configurées dans le projet Vercel et Neon, accès restreint.
+- Web : Vercel, team `passness`, projet `passness-staging` (Root `apps/web`,
+  branche de production `main`), plan **Hobby** (ADR-048). Domaine
+  `passness.com` aliasé sur le dernier déploiement Production promu. Déploiement
+  en service depuis S3 (2026-12-20) : `dpl_2tUhQefWKsKDxQ71qPhnA8qoNmW1`
+  (`passness-staging-c6iwz0yvb-passness.vercel.app`), créé `13:40:42Z`,
+  `READY`, code `main@9af4e3cf` — redéploiement de `dpl_B1Qq…` (même SHA) pour
+  prise en compte de l'environnement. Détail et preuves :
+  [`pv-prod-scheduler-env-2026-12-20.md`](../operations/pv-prod-scheduler-env-2026-12-20.md).
+- Base : Neon (branche principale), région européenne. Runtime via
+  `DATABASE_URL` (pooler), migrations via `DATABASE_DIRECT_URL` (direct).
+- Documents : bucket Cloudflare R2 privé `passness-production-documents`,
+  juridiction `eu` (`location EEUR`, créé `2026-12-20T13:40:14Z`), configuré par
+  `R2_BUCKET_NAME` en Production. Photos produit : `R2_PHOTOS_BUCKET_NAME`.
+- Scheduler : Worker Cloudflare `passness-production-cron`
+  (`apps/production-cron`), trigger `*/15 * * * *`, cible `https://passness.com`,
+  `CRON_SECRET` aligné sur l'environnement Vercel Production (roté le
+  `2026-12-20T13:40:25Z`, secret posé sur le Worker `13:43Z`). Les crons Vercel
+  sont désactivés pour le plan Hobby (cf. § Crons applicatifs ci-dessous). Preuve
+  du premier tick `*/15` réel (`2026-12-20T14:00:23Z`, `outcome: ok`, 4 × 200,
+  transitions vérifiées en base) :
+  [`pv-prod-scheduler-env-2026-12-20.md`](../operations/pv-prod-scheduler-env-2026-12-20.md).
+- Worker : cible conteneur Docker `passness-production-worker` sur `sokar`
+  (image `passness-worker:prod-9af4e3cf` issue de `main@9af4e3cf`, 11 clés dans
+  `.env.worker` mode 600, `WORKER_INTERVAL_MS=900000`, recréation obligatoire
+  après changement d'env) — déploiement et preuve suivis par la carte
+  `t_cea2a889` et son PV `pv-prod-worker-2026-12-20.md`. L'environnement du
+  worker (distinct des variables Web Vercel) doit inclure `PUBLIC_APP_URL` et
+  `SUPPORT_EMAIL` : sinon les emails transactionnels échouent en
+  `NODE_ENV=production` (`getEmailBrandConfig()`, puis `FAILED` /
+  `MAX_RETRIES_EXCEEDED`). Le worker staging reste `passness-worker-staging`
+  (voir § Staging).
+- Variables Vercel Production complétées le `2026-12-20T13:40Z` (noms/types et
+  horodatages vérifiés, aucune valeur affichée) : `CRON_SECRET` (`sensitive`,
+  roté), `R2_BUCKET_NAME` et `AUTH_EMAIL_FROM` (Config, type API `encrypted`),
+  `STRIPE_ENVIRONMENT=TEST` et `PAYMENTS_LIVE_ENABLED=false` réécrits
+  explicitement (`sensitive`) avant le redéploiement. `SUPPORT_EMAIL`,
+  `INVITATION_SECRET`, `DATABASE_DIRECT_URL` posés le `2026-12-20T12:46Z`.
+  `STRIPE_ENVIRONMENT=TEST` / `PAYMENTS_LIVE_ENABLED=false` restent la règle
+  tant que `FIN-002` et les verrous ADR-010 ne sont pas levés.
+- Rollback Vercel : cible = déploiement Production immédiatement précédent
+  (`dpl_B1Qq…`), limite plan Hobby (un seul déploiement en arrière ; `dpl_H2ZF1…`
+  n'est plus atteignable par ce mécanisme). **Non exercé** au 2026-12-20 ;
+  exercice et procédures Neon PITR / export CSV Clerk suivis par la carte
+  `t_d69ec781` (PV `pv-prod-recovery-2026-12-20.md`).
 - Aucune modification manuelle de la base ; migrations versionnées uniquement.
 
 ## Variables d'environnement attendues
@@ -230,8 +262,12 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 | `STRIPE_ENVIRONMENT` | `TEST` | `TEST` pour staging, `LIVE` uniquement après ADR-010 | Valeur explicite ; aucun défaut silencieux en production. |
 | `PAYMENTS_LIVE_ENABLED` | `false` | `false` tant que les verrous ADR-010 ne sont pas fermés | Le serveur refuse `LIVE` sans `true`. |
 | Frais marketplace | `split-13-7-v1` | `split-13-7-v1` après sign-off `FIN-002` | Règle serveur fermée : base `subtotal + mandatory fees`, 13 % loueur + 7 % service client, arrondi `HALF_UP_PER_COMPONENT`. Aucun taux ne vient de l'environnement ou du navigateur. |
-| `CRON_SECRET` | `dev-cron-secret-local` | générée (voir ci-dessous) | Authentification des endpoints Vercel Cron (`expire-holds`, `process-compensations`, `process-refund-requests` et `process-product-analytics`) |
+| `CRON_SECRET` | `dev-cron-secret-local` | généré, `sensitive` sur Vercel | Authentification des endpoints `/api/cron/*` (`expire-holds`, `reconcile-payments`, `process-compensations`, `process-refund-requests` et `process-product-analytics`). Doit être identique au Worker Cloudflare du même environnement (`passness-staging-cron` / `passness-production-cron`). Production rotée le 2026-12-20 (voir ci-dessous) |
 | `R2_PHOTOS_BUCKET_NAME` | vide en local | bucket R2 privé dédié au staging / à la production | Obligatoire pour les uploads photo ; le serveur refuse l'absence de bucket et ne réutilise `R2_BUCKET_NAME` qu'en repli explicite |
+| `R2_BUCKET_NAME` | vide en local | bucket R2 privé des documents : `passness-production-documents` (EU) en production, `uttily-staging-documents` (EU) en staging | Strictement réservé aux documents transactionnels (`transactional-document-storage.ts`) ; requis par le worker pour déposer les PDF. Non secret (Config) |
+| `AUTH_EMAIL_FROM` | — (défaut code) | `Passness <noreply@passness.com>` (Config Vercel Production) | Expéditeur des emails d'authentification ; défaut code `DEFAULT_FROM` (`apps/web/src/lib/auth-email.ts`) |
+| `RESEND_FROM_EMAIL` | — | `Passness <noreply@passness.com>` (`.env.worker` worker) | Expéditeur des emails transactionnels du worker (Resend) |
+| `RESEND_BOOKING_CONFIRMED_TEMPLATE_ID` | — | identifiant de template Resend (worker) | Ne pas recopier un ID staging sans vérifier qu'il existe dans le compte de production |
 
 ## Connexions Neon — pooled vs direct (G5G-C)
 
@@ -291,83 +327,81 @@ accidentelles de bases distantes.
 Les variables spécifiques (OIDC, Stripe, stockage objet, Sentry) seront
 documentées au fur et à mesure de leur introduction dans les lots concernés.
 
-## Vercel Cron — expiration des holds (ADR-009 §18-19)
+## Crons applicatifs — scheduler Cloudflare (production et staging)
 
-L'endpoint `/api/cron/expire-holds` est déclenché par Vercel Cron chaque
-minute (`* * * * *`, voir `apps/web/vercel.json`). Il authentifie la requête via le
-header `Authorization: Bearer ${CRON_SECRET}` et appelle
-`expireBookingDraftsBatch(db, 10)`.
+Le plan Vercel de la team est **Hobby** : les Cron Jobs Vercel ne peuvent pas
+s'exécuter à la minute (`* * * * *`). État réel vérifié le 2026-12-20 :
 
-### Configuration
+- `apps/web/vercel.json` (Root Directory Vercel = `apps/web`) ne déclare qu'un
+  cron quotidien non critique : `/api/cron/process-product-analytics`
+  (`17 3 * * *`). Aucun cron Vercel ne déclenche `expire-holds`,
+  `reconcile-payments`, `process-compensations` ni `process-refund-requests`.
+- Les quatre routes critiques sont déclenchées toutes les 15 minutes
+  (`*/15 * * * *`) par un **Worker Cloudflare** (apps `apps/production-cron` et
+  `apps/staging-cron`) :
+  - production : `passness-production-cron`, cible `https://passness.com`,
+    `CRON_SECRET` aligné sur l'environnement Vercel Production ;
+  - staging : `passness-staging-cron`, cible `https://passness-staging.vercel.app`.
+- Le Worker appelle, dans l'ordre, `/api/cron/expire-holds`,
+  `/api/cron/reconcile-payments`, `/api/cron/process-compensations` et
+  `/api/cron/process-refund-requests` avec
+  `Authorization: Bearer <CRON_SECRET>`.
 
-1. **Générer le secret** :
+### Configuration et rotation du secret
+
+1. **Générer** (fichier temporaire `umask 077`, sans saut de ligne, ≥ 32 octets ;
+   supprimé après usage, jamais affiché) :
    ```bash
-   openssl rand -base64 32
+   openssl rand -base64 48 | tr -d '\n' > "$SECRET_FILE"
    ```
+2. **Vercel** : `CRON_SECRET` (`--sensitive`) pour l'environnement visé
+   (Production requis ; Preview facultatif, tests manuels uniquement). Ne jamais
+   committer la valeur réelle.
+3. **Redéployer Vercel** : les variables d'environnement ne s'appliquent qu'aux
+   nouveaux déploiements (`vercel redeploy <dpl_id> --environment production`).
+4. **Cloudflare** : poser la même valeur sur le Worker du même environnement
+   (`pnpm dlx wrangler secret put CRON_SECRET --config apps/production-cron/wrangler.toml < "$SECRET_FILE"`),
+   enchaîné dans la même minute que le déploiement du Worker, puis supprimer
+   `$SECRET_FILE`. `wrangler deploy` ne transfère pas les secrets.
+5. **Local** : `CRON_SECRET=dev-cron-secret-local` dans `.env.local` ;
+   `http://localhost:3000/api/cron/expire-holds` est joignable.
 
-2. **Vercel — variables d'environnement** :
-   - Project Settings → Environment Variables.
-   - Ajouter `CRON_SECRET` pour l'environnement Production (requis par
-     le Cron). Preview est facultatif (tests manuels uniquement).
-   - Ne jamais committer la valeur réelle.
-
-3. **Vercel — Cron Jobs** :
-   - Le fichier `apps/web/vercel.json` (Root Directory Vercel = `apps/web`)
-     déclare le cron :
-     ```json
-     {
-       "crons": [
-         { "path": "/api/cron/expire-holds", "schedule": "* * * * *" }
-       ]
-     }
-     ```
-   - Vercel détecte automatiquement cette configuration au déploiement.
-   - L'exécution chaque minute nécessite un plan Vercel Pro ou
-     Enterprise (le plan Hobby est limité à une exécution quotidienne).
-   - Les Cron Jobs ne s'exécutent que sur les déploiements Production.
-     Configurer `CRON_SECRET` en Preview peut servir aux tests manuels,
-     mais ce n'est pas requis par le Cron.
-
-4. **Local** :
-   - Ajouter `CRON_SECRET=dev-cron-secret-local` dans `.env.local`.
-   - L'endpoint est accessible en local via
-     `http://localhost:3000/api/cron/expire-holds`.
+Rotation production effectuée le 2026-12-20 : `CRON_SECRET` Vercel Production
+réécrit `13:40:25Z`, redéploiement `dpl_2tUh…` `13:40:42Z`, secret Worker posé
+`13:43:26Z` ; preuve du tick `14:00:23Z` dans
+[`pv-prod-scheduler-env-2026-12-20.md`](../operations/pv-prod-scheduler-env-2026-12-20.md).
 
 ### Sécurité
 
-- L'endpoint est fail-closed : si `CRON_SECRET` est absent, la requête
-  est rejetée avec `401 Unauthorized`.
-- La comparaison du secret est à temps constant (protection contre les
-  timing attacks).
-- Méthode `GET` uniquement (Vercel Cron utilise `GET`).
-- La réponse ne contient que des compteurs (`processedCount`,
-  `expiredCount`, `anomalyCount`, `batchLimit`) — aucun identifiant de
+- Les routes `/api/cron/*` sont fail-closed : sans `CRON_SECRET` valide (ou secret
+  divergent), réponse `401 Unauthorized`. Un `401 {"error":"UNAUTHENTICATED"}`
+  vient du proxy Better Auth (`apps/web/src/proxy.ts`), pas de la route.
+- Comparaison du secret à temps constant ; méthode `GET` uniquement.
+- Les réponses ne contiennent que des compteurs (`processedCount`,
+  `expiredCount`, `anomalyCount`, `batchLimit`…) — aucun identifiant de
   brouillon ni détail d'anomalie.
+- `/api/cron/expire-holds` (ADR-009 §18-19) appelle
+  `expireBookingDraftsBatch(db, 10)` : brouillons `HELD` échus → `EXPIRED`,
+  blocs `HOLD/ACTIVE` → `EXPIRED`, allocations `ALLOCATED` → `RELEASED`.
+- `/api/cron/process-refund-requests` (G7M-B2-B2B) appelle
+  `executeRefundRequestBatch` avec `STRIPE_ENVIRONMENT` (`TEST` par défaut hors
+  production, `LIVE` uniquement explicitement validé ; en production, l'absence
+  de cette variable est une erreur de configuration — aucune bascule silencieuse
+  en TEST). Le provider est appelé hors transaction par le moteur Core ; aucun
+  runtime `apps/worker` n'est introduit pour ce cron. Détails et matrice de 20
+  tests Web/PostgreSQL : `docs/implementation/g7m-b2b2b-refund-cron.md`.
 
-### Observabilité
+### Observabilité et preuves
 
-- Log structuré JSON à chaque invocation :
-  `{"event":"cron.expire-holds","durationMs":N,"processedCount":N,"expiredDraftCount":N,"expiredHoldCount":N,"anomalyCount":N,"batchLimit":10}`.
-- Alerte si `anomalyCount > 0` :
-  `{"event":"cron.expire-holds.anomalies","durationMs":N,"anomalyCount":N,"reasons":[...]}`.
-- Log d'erreur technique :
-  `{"event":"cron.expire-holds.error","durationMs":N,"error":"..."}`.
-- Surveiller `anomalyCount` répété > 0 (risque de starvation, voir
-  étape 5).
-
-## Vercel Cron — traitement des refunds G7M-B2-B2B
-
-L'endpoint `/api/cron/process-refund-requests` est déclenché chaque minute par
-`apps/web/vercel.json`. Il appelle `executeRefundRequestBatch` avec
-`STRIPE_ENVIRONMENT` (`TEST` par défaut hors production, ou `LIVE` explicitement
-validé). En production, l'absence de cette variable est une erreur de
-configuration ; aucune exécution ne bascule silencieusement en TEST. La route
-effectue ensuite la vérification fail-closed de
-`Authorization: Bearer ${CRON_SECRET}`.
-
-La route expose uniquement les compteurs du batch et produit des logs JSON
-structurés (`cron.process-refund-requests` et
-`cron.process-refund-requests.alert`). Le provider est appelé hors transaction
-par le moteur Core ; aucun runtime `apps/worker` n'est introduit. Les détails
-de la route et sa matrice de 20 tests Web/PostgreSQL sont documentés dans
-`docs/implementation/g7m-b2b2b-refund-cron.md`.
+- Logs structurés JSON par invocation : côté Worker
+  `passness_production_cron_result` / `passness_staging_cron_result` (une ligne
+  par route, `status`, `ok`) ; côté Vercel les opérations `cron_expire_holds`,
+  `cron_reconcile_payments`, `cron_process_compensations`,
+  `cron_process_refunds` (`outcome: success`, compteurs `counts`), et en échec
+  `outcome: failed` avec `errorCode` (ex. `UNAUTHORIZED`, `ANOMALY_DETECTED`).
+- Un HTTP 200 sur `/health` du Worker ne prouve pas l'exécution des crons : la
+  preuve est un tick `*/15` réel (`wrangler tail` : `event.cron = "*/15 * * * *"`,
+  `outcome: ok`, 4 × `status: 200`), recoupé avec les logs Vercel
+  (`outcome: success`) et un `SELECT` en base.
+- Surveiller `anomalies` répétés > 0 (risque de starvation).
+- Runbook incident : `docs/runbooks/20b-workers-crons-stopped.md`.
