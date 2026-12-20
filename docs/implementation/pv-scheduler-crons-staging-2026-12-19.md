@@ -278,6 +278,11 @@ Logs runtime Vercel du déploiement `dpl_EciPKxtFwkhQv2iWtVGhU85amEA3`
 Webhooks Stripe TEST `payment_intent.canceled` reçus/traités (`received` puis
 `canceled`) pour les 8 paiements annulés (00:15:57–00:16:40Z).
 
+**Tick de stabilité suivant (`00:30:46Z`)** : les 4 routes répondent
+`outcome: success` avec `processed=0, expired=0` (`expire-holds`),
+`claimed=0, reconciled=0` (`reconcile-payments`), `claimed=0` (compensations,
+refunds), `anomalies=0` — plus aucun dû en attente (`evidence/vercel-cron-0030tick-extract.txt`).
+
 ### 6.4 Base Neon staging — `SELECT` avant / après (sans état forcé)
 
 **Avant** (`2026-12-19T23:58:22Z`, `db-before-2310Z.txt` ; identique au relevé
