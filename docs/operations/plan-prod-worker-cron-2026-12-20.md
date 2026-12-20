@@ -111,10 +111,12 @@ rappel n'existe (elles ne sont planifiées qu'à la confirmation).
 
 La commande en lecture seule `pnpm dlx vercel rollback status --scope passness --yes` lancée depuis
 le worktree non lié a été interprétée par la CLI 69.6.0 comme un `link` et a **créé un projet Vercel
-vide `t_9a9cc2e4`** dans la team `passness` (aucun déploiement, aucun domaine), et ajouté `.vercel`
-au `.gitignore` local (retiré aussitôt). La suppression du projet exige une approbation humaine
+`t_9a9cc2e4`** dans la team `passness` (Root `.`, branche de production `main`, connecté au dépôt
+GitHub `Sshindraa/Passness`), et ajouté `.vercel` au `.gitignore` local (retiré aussitôt). Le projet
+n'a **aucun domaine ni variable** ; le push de la branche de cette PR y a déclenché un build
+automatique (sans impact sur `passness.com`). La suppression du projet exige une approbation humaine
 (`vercel project rm t_9a9cc2e4 --scope passness --confirm-name t_9a9cc2e4`) : **à faire par Hamza**,
-ou par la carte d'exécution uniquement avec son approbation explicite. Leçon : toujours cibler un
+ou par une carte d'exécution uniquement avec son approbation explicite. Leçon : toujours cibler un
 projet/déploiement explicite (`-p passness-staging` ou ID de déploiement) et ne jamais lancer
 `vercel rollback status` sans projet lié.
 
@@ -474,8 +476,9 @@ Ne pas modifier rétroactivement les PV clôturés (`pv-cutover-prod-pr94-2026-1
   listées (noms/types), manquantes `R2_BUCKET_NAME`, `AUTH_EMAIL_FROM`.
 - `vercel inspect dpl_B1Qq… / dpl_H2ZF1…` → `target production`, `Ready`, dates 2026-12-20T12:49:21Z
   et 2026-11-18T02:02:50Z.
-- `vercel rollback status --scope passness --yes` → a créé par erreur le projet vide `t_9a9cc2e4`
-  (§1.6), aucun déploiement ; suppression en attente d'approbation humaine.
+- `vercel rollback status --scope passness --yes` → a créé par erreur le projet `t_9a9cc2e4`
+  (§1.6), connecté au dépôt GitHub, sans domaine ni variable ; un build s'y déclenche au push de la
+  branche ; suppression en attente d'approbation humaine, aucun impact sur `passness.com`.
 - `ssh sokar` (13:06Z) → `nproc=4`, `MemAvailable≈5,0 Go`, `/` 23 Go libres, load 0,52 ; worker
   staging PID `947079` (35 Mo RSS) ; aucun répertoire/processus prod ; `docker ps` → permission
   denied ; `sudo -n true` → mot de passe requis.
