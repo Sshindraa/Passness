@@ -61,7 +61,7 @@ produit.
 | Base Neon production | **Reste plan Free** — PITR **documenté, non exercé** (ni `neonctl`, ni clé/console, plan et rétention non confirmés) ; sauvegardes provider et RPO/RTO non prouvés | PV recovery §4 ; [`prod-recovery-procedure.md`](prod-recovery-procedure.md) ; ADR-050 recommande Neon Launch avant lancement commercial |
 | Export CSV Clerk | **Fait** — `~/passness-dryrun/clerk-users-20261220.csv`, mode 600, 802 o, 4 lignes (en-tête + 3 comptes), hors dépôt ; aucune adresse ni PII consignée | Contrôle Lead 2026-12-20 |
 | Stripe production | **TEST uniquement** — `STRIPE_ENVIRONMENT=TEST`, `PAYMENTS_LIVE_ENABLED=false` (`sensitive`, réécrits `13:40:26–27Z`) ; `STRIPE_WEBHOOK_IP_ALLOWLIST` et `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED` absentes ; aucun compte connecté LIVE ; dossier : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md) | PV scheduler §2/§4.2 ; preflight PR #94 §2.1 |
-| Observabilité | **Non configurée** — logs JSON fermés, `/internal/health`, logs Vercel 1 h (Hobby), logs Docker locaux, logs Cloudflare temps réel ; aucun sink central d'exceptions, aucune alerte, aucune rétention longue ; dossier : [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) | Constat 2026-12-20 |
+| Observabilité | **Configurée le 2026-12-20** — Better Stack (offre gratuite, région US `us-west-2a`) : 2 applications Error tracking (`passness-web`, `passness-worker`) + monitor uptime `https://passness.com/api/auth/ok` (Up) + heartbeats worker 15 min & scheduler 15 min ; `SENTRY_DSN` Vercel Production et `.env.worker`, secret `HEARTBEAT_URL` Worker ; sonde synthétique reçue (1 occurrence, sans PII) ; preuves : [pv-observability-betterstack-2026-12-20.md](pv-observability-betterstack-2026-12-20.md) | PV observability 2026-12-20 |
 
 | Gate | État courant | Preuve / limite | Bloque le pilote |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ produit.
 | Périmètre tarifaire horaire | `TECHNICALLY_VERIFIED` | [`ADR-043`](../decisions/ADR-043-first-pilot-pricing-scope.md) ; offres 30 min exclues du pilote | Non |
 | Données réelles du partenaire | `BLOCKED` | [`pilot-partner-readiness.md`](pilot-partner-readiness.md) reste `NOT_PROVIDED` ; volet prospection loueurs Lyon ouvert (`t_a6735907`, passness-biz) | Oui |
 | Connected Account, secrets et webhooks LIVE | `BLOCKED` | Prod en `TEST` / `PAYMENTS_LIVE_ENABLED=false` ; variables Edge absentes ; aucun compte LIVE ; checklist exacte : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md) | Oui |
-| Capture centralisée des exceptions et alerting | `BLOCKED` | Aucun sink/alerting configuré ni testé ; choix outillé et plan : [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) ; cartes dev `t_322e815a` (web), `t_edc1e391` (worker + scheduler) | Oui |
+| Capture centralisée des exceptions et alerting | `VERIFIED` | Better Stack (gratuit) activé le 2026-12-20 : DSN web/worker posés (Vercel Production, `.env.worker`), heartbeat worker + scheduler, monitor uptime Up, sonde synthétique reçue (1 occurrence, sans PII) ; preuve [`pv-observability-betterstack-2026-12-20.md`](pv-observability-betterstack-2026-12-20.md) | Non |
 | Recovery provider et RPO/RTO | `TO_VERIFY` | Rollback Vercel exercé ; Neon reste Free, PITR non exercé ; aucune mesure RPO/RTO production ; export CSV Clerk fait | Oui |
 | Contacts d'incident et GO produit | `NOT_PROVIDED` | [`decision-registry.md`](decision-registry.md) `OPS-001`, `PRODUCT-001` | Oui |
 
@@ -355,7 +355,7 @@ leur preuve réelle n'est pas conservée dans le dossier autorisé.
 - [x] Validation annulation/remboursement — sign-off enregistré le 2026-09-04 ; horaire 30 min exclu du pilote
 - [x] Validation privacy/rétention/analytics — sign-off enregistré le 2026-09-04 ; analytics production maintenu OFF
 - [x] Validation finance/TVA/commission/invoice issuer — sign-off enregistré le 2026-09-04 ; `FIN-002` réconcilié le 2026-12-20 (`APPROVED`)
-- [ ] Capture centralisée des exceptions et alerting configurés et testés — **non fait** ; dossier [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) + cartes dev `t_322e815a` / `t_edc1e391`
+- [x] Capture centralisée des exceptions et alerting configurés et testés — **fait le 2026-12-20** : Better Stack (offre gratuite), sonde synthétique reçue sans PII, monitor uptime Up, heartbeats worker/scheduler ; preuve [`pv-observability-betterstack-2026-12-20.md`](pv-observability-betterstack-2026-12-20.md)
 - [ ] Stripe LIVE credentials configurés — **non fait** ; prod en `STRIPE_ENVIRONMENT=TEST` / `PAYMENTS_LIVE_ENABLED=false` ; checklist [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md)
 - [ ] Stripe LIVE webhooks configurés — **non fait** (endpoints LIVE non créés/vérifiés ; `STRIPE_WEBHOOK_IP_ALLOWLIST` et `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED` absentes)
 - [ ] Connected Account LIVE partenaire pilote ready — **non fait** (aucun partenaire retenu, dossier `NOT_PROVIDED`)

@@ -226,3 +226,16 @@ Pour permettre la clôture définitive du jalon `C2C-07` et autoriser l'ouvertur
 > **Autorité décisionnelle :** Direction / DPO Passness SAS<br>
 > **Date d'effet :** 2026-09-04  
 > **Statut de signature :** `SIGNÉ & APPROUVÉ (Bon pour accord commercial — DPO-005)` ✅
+
+---
+
+## Sous-traitant 7 — Better Stack, Inc. (observabilité technique)
+
+**Ajout du 2026-12-20** — décision Hamza/DPO (« fais le pour moi », option A du dossier `observability-prod-dossier-2026-12-20.md`) : Better Stack, offre gratuite, via SDK Sentry compatible + heartbeats.
+
+- **Rôle** : capture centralisée des exceptions serveur/worker, alerting et surveillance de disponibilité (uptime, heartbeats). Aidé : `pilot-readiness` gate « Capture centralisée des exceptions et alerting ».
+- **Données transmises** : métadonnées techniques uniquement — type, message nettoyé, stack applicatif, route normalisée, release, environnement, horodatage ; `sendDefaultPii=false`, `tracesSampleRate=0`, pas de session replay ; scrub `beforeSend` strict (aucun corps, cookie, header, query string, e-mail, téléphone, nom, token, IBAN ou URL signée).
+- **Localisation** : États-Unis (région `us-west-2a`, Oregon).
+- **DPA & preuve contractuelle** : Better Stack DPA (`betterstack.com/legal/dpa`), SOC 2 Type II — à joindre au dossier de signature avec les clauses de transfert (SCC 2021/914).
+- **Rétention** : erreurs 90 jours (offre gratuite).
+- **Statut** : `APPROVED_DPO_2026-12-20` — preuve d'activation : `pv-observability-betterstack-2026-12-20.md`.

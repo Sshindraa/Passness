@@ -138,7 +138,11 @@ export default async function PrivacyPage({
                     notifications ;
                   </li>
                   <li>
-                    <strong>Vercel Inc.</strong> : hébergement de l’application web.
+                    <strong>Vercel Inc.</strong> : hébergement de l’application web ;
+                  </li>
+                  <li>
+                    <strong>Better Stack, Inc.</strong> : collecte centralisée des métadonnées
+                    techniques d’erreurs et surveillance de disponibilité.
                   </li>
                 </ul>
               </li>
@@ -274,7 +278,11 @@ export default async function PrivacyPage({
                     <strong>Resend Inc.</strong>: transactional email delivery;
                   </li>
                   <li>
-                    <strong>Vercel Inc.</strong>: web application infrastructure.
+                    <strong>Vercel Inc.</strong>: web application infrastructure;
+                  </li>
+                  <li>
+                    <strong>Better Stack, Inc.</strong>: centralized collection of technical
+                    error metadata and uptime monitoring.
                   </li>
                 </ul>
               </li>
