@@ -106,6 +106,27 @@ pnpm dlx wrangler deploy --config apps/staging-cron/wrangler.toml
   chemins, brouillons `HELD` échus expirés et paiements échus réconciliés. Ne
   pas supprimer le Worker, ne pas exécuter les routes sans `Authorization`, ne
   pas forcer d'état en base.
+- **Résolution du 2026-12-20 — piège proxy Better Auth** : le scheduler était
+  bien déclenché (trigger `*/15`, version Worker `e1ced289-88ba-44e4-a803-952f918f56db`,
+  secret `CRON_SECRET` présent et aligné) mais chaque appel recevait
+  `401 {"error":"UNAUTHENTICATED"}` **avant** d'atteindre la route :
+  `apps/web/src/proxy.ts` (ADR-047) exigeait une session car `/api/cron(.*)`
+  manquait dans `PUBLIC_ROUTES` (seul `/api/webhooks/stripe(.*)` y figurait).
+  Les routes `/api/cron/*` vérifient déjà `CRON_SECRET` fail-closed. Corrigé
+  par `c26c103` sur `staging` (`/api/cron(.*)` ajouté + test
+  `apps/web/src/proxy.test.ts`), déployé sur `passness-staging` ; tick
+  `00:15:46Z` en `outcome: ok` (4 × 200) et transitions vérifiées en base
+  (`pv-scheduler-crons-staging-2026-12-19.md` § 6). **Distinguer les deux 401** :
+  `{"error":"UNAUTHENTICATED"}` = proxy (session manquante, `/api/cron(.*)`
+  absent de `PUBLIC_ROUTES`) ; `{"error":"Unauthorized"}` = route cron
+  (`CRON_SECRET` absent/divergent entre Worker et Vercel). Contrôles utiles :
+  `pnpm dlx wrangler tail passness-staging-cron --format json` pendant un tick
+  `*/15` (attendu : `outcome: ok`, 4 × `passness_staging_cron_result`
+  `status: 200`, `ok: true`), puis `pnpm dlx vercel logs --deployment
+  <déploiement>` (lignes `cron_expire_holds` / `cron_reconcile_payments` /
+  `cron_process_compensations` / `cron_process_refunds` `outcome: success`), et
+  `SELECT` en base staging (`HELD` → `EXPIRED`, `REQUIRES_PAYMENT_METHOD` échu
+  → `CANCELLED`).
 
 ### 1.4 Environnement réel du worker staging (`sokar`)
 

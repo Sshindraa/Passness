@@ -38,6 +38,17 @@ transitions (`HELD` → `EXPIRED` ; `REQUIRES_PAYMENT_METHOD` échu → tentativ
 paiement `CANCELLED`, brouillon `CANCELLED`, blocs et allocations `RELEASED`
 lorsque le provider confirme l'annulation).
 
+Quatre `401` avec corps `{"error":"UNAUTHENTICATED"}` ne viennent pas de la
+route cron mais du proxy Better Auth (`apps/web/src/proxy.ts`, ADR-047) : il
+exige une session si `/api/cron(.*)` manque dans `PUBLIC_ROUTES`. Les routes
+`/api/cron/*` vérifient déjà `CRON_SECRET` fail-closed ; le cas s'est produit en
+staging après le commit Better Auth `519a173` (corrigé par `c26c103`). Un corps
+`{"error":"Unauthorized"}` vient bien de la route (`CRON_SECRET` absent ou
+divergent). Après un tick, recouper `wrangler tail` avec
+`pnpm dlx vercel logs --deployment <déploiement staging>` (lignes
+`cron_expire_holds`, `cron_reconcile_payments`, `cron_process_compensations`,
+`cron_process_refunds` `outcome: success`) et un `SELECT` en base staging.
+
 ## Action sûre
 
 Rétablir le worker/scheduler avec la configuration existante, ou déclencher

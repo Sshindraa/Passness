@@ -5,9 +5,14 @@
   merge #94, aucun push, aucun secret affiché, aucun état forcé en base.
 - **SHA testé** : `173f97249110ed19bd2bcc784f08d346a8a2982a` (branche `staging`,
   PR #94 ouverte non fusionnée).
-- **Statut** : diagnostic et preuves établis ; **correction non appliquée** —
-  l'accès Cloudflare est bloqué (jeton OAuth Wrangler expiré, aucun
-  `CLOUDFLARE_API_TOKEN`). La demande d'accès est portée par la carte `t_423bec5b`.
+- **Statut (2026-12-19)** : diagnostic et preuves établis ; accès Cloudflare
+  alors bloqué (jeton OAuth Wrangler expiré, aucun `CLOUDFLARE_API_TOKEN`).
+- **Statut (2026-12-20)** : **corrigé et vérifié en staging** — cause racine :
+  le proxy Better Auth (`apps/web/src/proxy.ts`) interceptait `/api/cron/*` en
+  `401 UNAUTHENTICATED` ; correctif `c26c103` sur `staging` (PR #94 mise à
+  jour, non fusionnée), déployé sur `passness-staging`, tick `*/15` de
+  `00:15:46Z` en `outcome: ok` (4 × 200) et transitions vérifiées en base
+  (cf. § 6).
 - **Base** : Neon staging (branche `staging`), lue avec le `DATABASE_URL` du
   worker staging sans l'afficher.
 
@@ -191,3 +196,142 @@ hypothèses 1 à 3 ne peuvent pas être départagées sans accès Cloudflare.
 - Preuves jointes à la carte : sortie de contrôle Cloudflare/Vercel expurgée
   (`cloudflare-check-20261219T202322Z.txt`) et `SELECT` après tick
   (`db-after-2030tick.txt`).
+
+## 6. Résolution — correctif et preuve d'exécution (2026-12-20)
+
+### 6.1 Cause racine confirmée : le proxy Better Auth interceptait `/api/cron/*`
+
+- **Accès rétablis** (session OAuth Wrangler de la machine reconnectée par
+  Hamza, compte `ab0bf59c3b7764fee741e3cf4affc772` ; CLI Vercel liée au projet
+  `passness-staging` ; GO Hamza consigné sur la carte le 2026-12-20 00:05 CET).
+- **Contrôles Cloudflare** (aucun secret affiché) : Worker
+  `passness-staging-cron`, secret `CRON_SECRET` présent (`secret_text`),
+  versions `e1cb268d…` (17/11 15:37Z), `6c4dac9b…` (17/11 15:47Z),
+  `ec108c13…` (19/12 23:32:57Z, secret change), `e1ced289-88ba-44e4-a803-952f918f56db`
+  (19/12 23:50:07Z, secret change — version active au tick du correctif).
+  Le trigger `*/15 * * * *` est bien déclaré (événements `tail`).
+- **Rotation staging du `CRON_SECRET`** : la valeur Vercel de l'environnement
+  **Preview** était `Sensitive` (illisible via `vercel env pull`) ; un nouveau
+  secret a été posé sur l'env Preview du projet `passness-staging` et sur le
+  Worker (`wrangler secret put CRON_SECRET`), jamais affiché. L'environnement
+  **Production** n'a pas été touché.
+- **Constat décisif** : avec le **bon** secret, `GET /api/cron/expire-holds`
+  renvoie `401 {"error":"UNAUTHENTICATED"}` — la réponse du **proxy**
+  `apps/web/src/proxy.ts` (introduit par le commit Better Auth `519a173` de la
+  PR #94), et non celle de la route (`{"error":"Unauthorized"}`). La liste
+  `PUBLIC_ROUTES` du proxy contenait `/api/webhooks/stripe(.*)` mais pas
+  `/api/cron(.*)` : toutes les requêtes du scheduler étaient rejetées **avant**
+  d'atteindre les handlers, alors que les cinq routes `/api/cron/*` vérifient
+  déjà `CRON_SECRET` de façon fail-closed (`verifyCronSecret`).
+- **Tick `00:00:46Z` (avant déploiement du correctif)** : version Worker
+  `e1ced289…`, `outcome: exception`, 4 × `status: 401` — le trigger et la
+  version fonctionnaient ; seul le proxy bloquait.
+
+### 6.2 Correctif livré (branche `staging`, PR #94 mise à jour, aucun merge)
+
+- Commit `c26c1036fb1fbad5fd45129ec45c51db7d5e2d9f` (« fix(web): laisse passer
+  /api/cron dans le proxy Better Auth ») :
+  - `apps/web/src/proxy.ts` : ajout `/api/cron(.*)` à `PUBLIC_ROUTES`, avec
+    commentaire aligné sur celui des webhooks (auth `CRON_SECRET` dans la
+    route, fail-closed).
+  - `apps/web/src/proxy.test.ts` : 8 tests — les 5 routes cron et les webhooks
+    Stripe passent sans session ; une API privée sans session reçoit
+    `401 UNAUTHENTICATED` ; une page privée redirige vers `/sign-in`.
+- **Vérifications locales** : `vitest run src/proxy.test.ts
+  src/lib/auth-gate.test.ts` → 2 fichiers, **13 tests passés** ;
+  `pnpm --filter @passness/web typecheck` OK ; Prettier + ESLint OK.
+- **Push** : `origin staging` fast-forward `173f972..c26c103` (PR #94 toujours
+  `OPEN`, head `c26c103`, non fusionnée ; aucun push sur `main`).
+- **Déploiement Vercel** : `passness-staging-k45q1vads-passness.vercel.app`
+  (`dpl_EciPKxtFwkhQv2iWtVGhU85amEA3`, `target=preview`, branche `staging`,
+  créé `00:00:04Z`, `Ready` en 1 min 11 s) — alias `passness-staging.vercel.app`
+  et `passness-staging-git-staging-passness.vercel.app` déplacés sur ce
+  déploiement (vérifié `vercel alias ls` + `vercel inspect`).
+- **Contrôle négatif** (requêtes sans `Authorization`, refus attendu) à
+  `00:02:38–00:02:40Z` : les 5 routes répondent `401 {"error":"Unauthorized"}`
+  (handler, `errorCode: UNAUTHORIZED` dans les logs Vercel) et non plus
+  `{"error":"UNAUTHENTICATED"}` (proxy) → le trafic atteint bien les handlers.
+
+### 6.3 Preuve d'exécution réelle — tick `*/15` de `00:15:46Z`
+
+`wrangler tail passness-staging-cron --format json` (session locale, sortie
+brute `tail-0015tick.log`) :
+
+- `event.cron = "*/15 * * * *"`, `scheduledTime = 1797725746000`
+  (`2026-12-20T00:15:46Z`), `scriptVersion.id = e1ced289-88ba-44e4-a803-952f918f56db`,
+  `outcome: "ok"`, `exceptions: []`.
+- 4 lignes `passness_staging_cron_result` `level: info`, `status: 200`,
+  `ok: true` : `/api/cron/expire-holds` (00:15:55Z), `/api/cron/reconcile-payments`
+  (00:16:39Z), `/api/cron/process-compensations` (00:16:40Z),
+  `/api/cron/process-refund-requests` (00:16:40Z).
+
+Logs runtime Vercel du déploiement `dpl_EciPKxtFwkhQv2iWtVGhU85amEA3`
+(`domain=passness-staging.vercel.app`, `branch=staging`, `environment=preview`) :
+
+| opération | heure | outcome | compteurs |
+| --- | --- | --- | --- |
+| `cron_expire_holds` | `00:15:55.181Z` | `success` | `processed=3, expired=3, anomalies=0` |
+| `cron_reconcile_payments` | `00:16:39.410Z` | `success` | `claimed=8, reconciled=8, cancelled=8, anomalies=0` |
+| `cron_process_compensations` | `00:16:40.098Z` | `success` | `claimed=0, anomalies=0` |
+| `cron_process_refunds` | `00:16:40.742Z` | `success` | `claimed=0, anomalies=0` |
+
+Webhooks Stripe TEST `payment_intent.canceled` reçus/traités (`received` puis
+`canceled`) pour les 8 paiements annulés (00:15:57–00:16:40Z).
+
+### 6.4 Base Neon staging — `SELECT` avant / après (sans état forcé)
+
+**Avant** (`2026-12-19T23:58:22Z`, `db-before-2310Z.txt` ; identique au relevé
+`00:00:26Z`) :
+
+- 3 brouillons `HELD` échus le 26/08 (`e5bc967c…`, `bee959a4…`, `5e0e92f4…`),
+  blocs `HOLD/ACTIVE`, allocations `ALLOCATED` ;
+- 3 brouillons `PAYMENT_PROCESSING` historiques/QA (`d5d3d953…`, `cdd0ab4d…`,
+  `a533dae9…` QA) + 5 autres brouillons `PAYMENT_PROCESSING` d'autres tickets
+  staging échus (`0f11e768…`, `3358f539…`, `3dc07e78…`, `a65a4208…`,
+  `e1522994…`, échéances 19/12 21:20–22:43Z) : 8 paiements et 8 tentatives
+  `REQUIRES_PAYMENT_METHOD` échus, sans lease ;
+- compteurs : `booking_drafts` = 3 `HELD`, 8 `PAYMENT_PROCESSING`, 13
+  `CONVERTED` ; `payments` = 8 `REQUIRES_PAYMENT_METHOD`, 13 `SUCCEEDED` ;
+  `allocations` = 11 `ALLOCATED`, 11 `CONVERTED` ; dus : 3 brouillons `HELD`,
+  8 paiements, 8 tentatives.
+
+**Après** (`2026-12-20T00:17:06Z`, `db-after-final.txt`) :
+
+| brouillon | avant | après | bloc | allocation |
+| --- | --- | --- | --- | --- |
+| `e5bc967c-0b93-4d0b-a877-5f0d5c85d2a9` | `HELD` | **`EXPIRED`** | `HOLD/ACTIVE` → `EXPIRED` | `ALLOCATED` → `RELEASED` |
+| `bee959a4-32e7-493a-a7d1-c0aa2b8c4fee` | `HELD` | **`EXPIRED`** | `HOLD/ACTIVE` → `EXPIRED` | `ALLOCATED` → `RELEASED` |
+| `5e0e92f4-6c5c-4aa2-a77c-c0b373210a05` | `HELD` | **`EXPIRED`** | `HOLD/ACTIVE` → `EXPIRED` | `ALLOCATED` → `RELEASED` |
+| `d5d3d953-6bc2-42bd-8057-04c3bab30675` | `PAYMENT_PROCESSING` | **`CANCELLED`** (00:15:57Z) | `HOLD/PAYMENT_PROCESSING` → `RELEASED` | → `RELEASED` |
+| `cdd0ab4d-2966-45e5-9025-dd5e15d90b96` | `PAYMENT_PROCESSING` | **`CANCELLED`** (00:16:03Z) | `HOLD/PAYMENT_PROCESSING` → `RELEASED` | → `RELEASED` |
+| `a533dae9-0810-45ea-9301-8299244629d1` (QA) | `PAYMENT_PROCESSING` | **`CANCELLED`** (00:16:08Z) | `HOLD/PAYMENT_PROCESSING` → `RELEASED` | → `RELEASED` |
+
+- Paiements : `0a68642c…` (draft `d5d3d953…`), `4bf07378…` (draft `cdd0ab4d…`)
+  et `9182fdaa…` (QA, draft `a533dae9…`) passent `REQUIRES_PAYMENT_METHOD` →
+  **`CANCELLED`** (updated_at `00:15:57–00:16:08Z`) ; leurs tentatives
+  `e4661c41…`, `2b3d0be0…`, `bc6102bb…` → `CANCELLED` (lease nulle,
+  `reconcile_after` effacé).
+- Les 5 autres paiements échus du même lot (`1c8a0ee3…`, `2bd35a83…`,
+  `84e7f541…`, `bd2a2add…`, `78d8481a…`) et leurs brouillons sont également
+  réconciliés en `CANCELLED` dans le même tick (8/8, `anomalies=0`).
+- Compteurs après : `booking_drafts` = 3 `EXPIRED`, 8 `CANCELLED`, 13
+  `CONVERTED` ; `payments` = 8 `CANCELLED`, 13 `SUCCEEDED` ; `payment_attempts`
+  = 8 `CANCELLED`, 11 `SUCCEEDED` ; `inventory_blocks` = 3 `HOLD/EXPIRED`,
+  8 `HOLD/RELEASED`, 11 `HOLD/CONVERTED`, 13 `BOOKING/ACTIVE` ; `allocations`
+  = 11 `RELEASED`, 11 `CONVERTED` ; dus : `due_held_drafts=0`,
+  `due_payments_requires_pm=0`, `due_attempts_reconcilable=0`.
+
+### 6.5 Mise à jour docs et reste à faire
+
+- `docs/operations/staging-preflight.md` § 1.3 : piège `401 UNAUTHENTICATED`
+  (proxy Better Auth) vs `401 Unauthorized` (route cron), contrôle
+  `PUBLIC_ROUTES`, commandes de vérification (`wrangler tail`,
+  `vercel logs`, `SELECT`).
+- `docs/runbooks/20b-workers-crons-stopped.md` § scheduler Cloudflare : cas
+  `401 UNAUTHENTICATED` ajouté.
+- Preuves : `evidence/tail-0015tick.log`,
+  `evidence/vercel-cron-0015tick-extract.txt`, `evidence/db-before-2310Z.txt`,
+  `evidence/db-after-final.txt`, `evidence/due-before.txt`.
+- **Reste hors carte** : fusion de la PR #94 (non demandée, toujours
+  `OPEN`) ; nettoyage des artefacts staging (carte `t_df5ecf64`) ; production
+  non touchée.
