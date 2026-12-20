@@ -254,7 +254,9 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   explicitement (`sensitive`) avant le redéploiement. `SUPPORT_EMAIL`,
   `INVITATION_SECRET`, `DATABASE_DIRECT_URL` posés le `2026-12-20T12:46Z`.
   `STRIPE_ENVIRONMENT=TEST` / `PAYMENTS_LIVE_ENABLED=false` restent la règle
-  tant que `FIN-002` et les verrous ADR-010 ne sont pas levés.
+  jusqu'aux prérequis opérationnels `OPS-004`/`PARTNER-002` et au GO produit
+  (`FIN-002` est approuvé, réconcilié le 2026-12-20 ; checklist :
+  [`stripe-live-dossier-2026-12-20.md`](../operations/stripe-live-dossier-2026-12-20.md)).
 - Rollback Vercel : cible = déploiement Production immédiatement précédent
   (`dpl_B1Qq…`), limite plan Hobby (un seul déploiement en arrière ; `dpl_H2ZF1…`
   n'est plus atteignable par ce mécanisme). **Exercé le 2026-12-20**
@@ -265,7 +267,8 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   Procédure de reprise production (rollback Vercel, Neon PITR, export CSV Clerk) :
   [`prod-recovery-procedure.md`](../operations/prod-recovery-procedure.md). Neon PITR
   non exercé (accès/plan à confirmer, option recommandée Neon Launch, ADR-050) ;
-  export CSV Clerk non fait (action opérateur).
+  export CSV Clerk **fait** (`~/passness-dryrun/clerk-users-20261220.csv`, mode 600,
+  4 lignes = en-tête + 3 comptes, hors dépôt).
 - Aucune modification manuelle de la base ; migrations versionnées uniquement.
 
 ## Variables d'environnement attendues
@@ -278,15 +281,18 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
 | `DATABASE_DIRECT_URL` | `postgresql://...` (peut être identique à `DATABASE_URL` en local) | fournie par Neon (endpoint **direct**, hostname **sans** `-pooler`) | Réservée aux migrations Drizzle Kit et opérations administratives explicites. Jamais utilisée par le runtime. |
 | `PUBLIC_APP_URL` | `http://localhost:3000` | URL HTTPS publique du déploiement | Origine absolue sans chemin, query ni fragment ; utilisée pour le retour Stripe. Le serveur refuse une valeur locale ou HTTP en environnement de production. |
 | `SUPPORT_EMAIL` | `support@passness.com` | Adresse support du déploiement | Affichée dans le pied de page des emails transactionnels ; obligatoire en production. |
-| `STRIPE_ENVIRONMENT` | `TEST` | `TEST` pour staging, `LIVE` uniquement après ADR-010 | Valeur explicite ; aucun défaut silencieux en production. |
-| `PAYMENTS_LIVE_ENABLED` | `false` | `false` tant que les verrous ADR-010 ne sont pas fermés | Le serveur refuse `LIVE` sans `true`. |
-| Frais marketplace | `split-13-7-v1` | `split-13-7-v1` après sign-off `FIN-002` | Règle serveur fermée : base `subtotal + mandatory fees`, 13 % loueur + 7 % service client, arrondi `HALF_UP_PER_COMPONENT`. Aucun taux ne vient de l'environnement ou du navigateur. |
+| `STRIPE_ENVIRONMENT` | `TEST` | `TEST` pour staging, `LIVE` uniquement après ADR-010, dossier Stripe LIVE et GO produit | Valeur explicite ; aucun défaut silencieux en production. |
+| `PAYMENTS_LIVE_ENABLED` | `false` | `false` tant que les prérequis opérationnels LIVE et le GO produit ne sont pas acquis | Le serveur refuse `LIVE` sans `true`. |
+| Frais marketplace | `split-13-7-v1` | `split-13-7-v1` (`FIN-002` approuvé le 2026-09-04, réconcilié le 2026-12-20) | Règle serveur fermée : base `subtotal + mandatory fees`, 13 % loueur + 7 % service client, arrondi `HALF_UP_PER_COMPONENT`. Aucun taux ne vient de l'environnement ou du navigateur. |
 | `CRON_SECRET` | `dev-cron-secret-local` | généré, `sensitive` sur Vercel | Authentification des endpoints `/api/cron/*` (`expire-holds`, `reconcile-payments`, `process-compensations`, `process-refund-requests` et `process-product-analytics`). Doit être identique au Worker Cloudflare du même environnement (`passness-staging-cron` / `passness-production-cron`). Production rotée le 2026-12-20 (voir ci-dessous) |
 | `R2_PHOTOS_BUCKET_NAME` | vide en local | bucket R2 privé dédié au staging / à la production | Obligatoire pour les uploads photo ; le serveur refuse l'absence de bucket et ne réutilise `R2_BUCKET_NAME` qu'en repli explicite |
 | `R2_BUCKET_NAME` | vide en local | bucket R2 privé des documents : `passness-production-documents` (EU) en production, `uttily-staging-documents` (EU) en staging | Strictement réservé aux documents transactionnels (`transactional-document-storage.ts`) ; requis par le worker pour déposer les PDF. Non secret (Config) |
 | `AUTH_EMAIL_FROM` | — (défaut code) | `Passness <noreply@passness.com>` (Config Vercel Production) | Expéditeur des emails d'authentification ; défaut code `DEFAULT_FROM` (`apps/web/src/lib/auth-email.ts`) |
 | `RESEND_FROM_EMAIL` | — | `Passness <noreply@passness.com>` (`.env.worker` worker) | Expéditeur des emails transactionnels du worker (Resend) |
 | `RESEND_BOOKING_CONFIRMED_TEMPLATE_ID` | — | identifiant de template Resend (worker) | Ne pas recopier un ID staging sans vérifier qu'il existe dans le compte de production |
+| `SENTRY_DSN` | — (désactivé) | optionnel — DSN Better Stack (SDK Sentry compatible) pour le Web (Vercel Production) et le worker (`.env.worker`) | Absent/vide → capture d'exceptions totalement désactivée, aucun appel réseau. Aucune valeur dans Git ou un log. Voir `docs/operations/observability-prod-dossier-2026-12-20.md` |
+| `OBSERVABILITY_WORKER_HEARTBEAT_URL` | — (désactivé) | optionnel — `.env.worker` production (heartbeat Better Stack) | Ping HTTP en fin de cycle worker ; absent → no-op ; URL jamais loggée ; fail-open |
+| `HEARTBEAT_URL` | — (désactivé) | optionnel — secret du Worker Cloudflare `passness-production-cron` | Ping après un tick dont les 4 routes sont 2xx ; absent → no-op ; URL jamais loggée |
 
 ## Connexions Neon — pooled vs direct (G5G-C)
 
@@ -424,3 +430,8 @@ réécrit `13:40:25Z`, redéploiement `dpl_2tUh…` `13:40:42Z`, secret Worker p
   (`outcome: success`) et un `SELECT` en base.
 - Surveiller `anomalies` répétés > 0 (risque de starvation).
 - Runbook incident : `docs/runbooks/20b-workers-crons-stopped.md`.
+- **État au 2026-12-20 :** aucun sink centralisé d'exceptions ni alerting
+  configuré (production non instrumentée). Décision outillée, options/coûts et
+  plan : [`docs/operations/observability-prod-dossier-2026-12-20.md`](../operations/observability-prod-dossier-2026-12-20.md) ;
+  variables prévues, désactivées par défaut : `SENTRY_DSN`,
+  `OBSERVABILITY_WORKER_HEARTBEAT_URL`, `HEARTBEAT_URL`.

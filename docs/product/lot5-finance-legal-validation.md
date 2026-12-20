@@ -56,15 +56,16 @@ Le choix produit interne du Chantier 22-B0 est documenté dans `ADR-029` et
 implémenté sous la version serveur `split-13-7-v1` : base
 `subtotal_amount_minor + mandatory_fees_amount_minor`, 13 % de frais loueur,
 7 % de frais de service client, arrondi `HALF_UP_PER_COMPONENT`, aucun fixe.
-Ce choix reste une proposition technique : `FIN-002` demeure bloqué tant que
-Finance/Juridique n'ont pas signé la base, la date d'effet, la fiscalité, les
-frais Stripe et les règles de remboursement.
+**Décision enregistrée le 2026-09-04** (pack finance, `FIN-002`) et réconciliée
+le 2026-12-20 : `FIN-002 = APPROVED` pour le périmètre pilote ; l'activation
+LIVE reste soumise à `OPS-004`/`PARTNER-002` et au GO produit.
 
 Pour les remboursements split et les diminutions après amendement, ADR-030
-propose un calcul entre états effectifs, composant par composant. Ce chemin
-reste fail-closed (`SPLIT_REFUND_UNRESOLVED`) tant que la répartition client,
-loueur et Passness, les frais Stripe et l'exécution provider ne sont pas approuvés
-et testés.
+décrit un calcul entre états effectifs, composant par composant. La politique
+est approuvée (`LEGAL-005`, `FIN-006`, 2026-09-04) ; le code exécute les
+remboursements 100 % et route les partiels en instruction manuelle auditée
+(`FAILED_REQUIRES_MANUAL_ACTION`), les cas non supportés restant fail-closed
+(`SPLIT_REFUND_UNRESOLVED`).
 
 Pour chaque offre pilote, fournir :
 

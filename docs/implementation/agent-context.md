@@ -41,8 +41,9 @@ puis [ADR-029](../decisions/ADR-029-marketplace-fee-split-13-7.md) et, pour les
 remboursements ou diminutions après amendement, [ADR-030](../decisions/ADR-030-split-refund-policy.md).
 La règle technique `split-13-7-v1` est portée par le registre serveur de
 `packages/core/src/marketplace-fees/`. Les réservations legacy restent
-compatibles et ne sont pas recalculées ; l'activation LIVE demeure bloquée par
-`FIN-002` jusqu'au sign-off Finance/Juridique.
+compatibles et ne sont pas recalculées ; `FIN-002` est approuvé (sign-off
+2026-09-04, réconcilié le 2026-12-20) et l'activation LIVE reste soumise aux
+prérequis opérationnels `OPS-004`/`PARTNER-002` et au GO produit.
 
 ## Personae et permissions
 
