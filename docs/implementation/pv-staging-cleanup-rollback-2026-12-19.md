@@ -9,8 +9,10 @@
   `f1b2b81` (intègre les corrections docs/fixture du 2026-12-19 et la branche
   `passness/t_472366a3-dev-staging-d-rive-config-post-renommage`).
 - **Statut** : script + tests sur base éphémère validés ; procédure et runbook
-  rollback livrés ; **exécution réelle staging en attente d'un checkpoint
-  vérifié et de la validation explicite de Hamza**.
+  rollback livrés ; **manifeste v2 arbitré le 2026-12-20 et dry-run réel en
+  lecture seule réussi (Tier 1 et Tier 1 + Tier 2)** ; exécution réelle staging
+  (`--apply`) toujours en attente d'un checkpoint vérifié et de la validation
+  explicite de Hamza.
 
 ## 1. Script de nettoyage fail-closed
 
@@ -33,34 +35,59 @@ Fichier : `packages/database/scripts/cleanup-staging-smoke.mjs` (exposé par
   désactivés **uniquement en mode `--apply`**, dans la transaction, puis
   réactivés et vérifiés (`tgenabled='O'`) après `SET CONSTRAINTS ALL
   IMMEDIATE` et avant le `COMMIT`.
-- R2 : suppression des 15 clés uniquement avec `--apply-r2`, après le commit DB,
+- R2 : suppression des 24 clés uniquement avec `--apply-r2`, après le commit DB,
   requêtes `DELETE` signées SigV4, résultat `DELETED`/`NOT_FOUND`/`ERROR`.
 
-### IDs cibles (manifeste v1)
+### IDs cibles (manifeste v2)
 
-Tier 1 :
+Tier 1 (compte synthétique `delivered@resend.dev`, lieu Lyon) :
 
 - `users` : `47cd7c8f-aa92-4b54-8e96-6f02f8da74e5` (`delivered@resend.dev`)
 - `auth_users` : `3iHlcHdW1OIfbXw2P0N6o4kRz9QDTX8L`
-- brouillons (7) : `c3cb9591-e79b-494f-af44-796d4ebc95d8` (smoke),
-  `a533dae9-0810-45ea-9301-8299244629d1` (QA),
+- brouillons (14, dont 8 `CONVERTED` et 6 `CANCELLED` par le scheduler du
+  2026-12-20) : `c3cb9591-e79b-494f-af44-796d4ebc95d8` (smoke),
+  `a533dae9-0810-45ea-9301-8299244629d1` (QA, `CANCELLED`),
   `a3689ca3-50f5-4b0c-a572-ada2994df27d`,
   `a5f2d390-fea7-4e4e-a1ac-a96d796b6e78`,
   `783a6462-cf5c-4252-986e-b0e8312c526a`,
   `ea492758-dd55-42af-aa75-be506b9633bc`,
-  `e1522994-be42-4193-b17a-2ac9eae354fa`
-- réservations (5) : `27f4d030-1afa-4113-a7a0-86d80ec76e68` (smoke),
-  `e3493963-d708-402d-9cc5-06769aa2cb56`,
+  `e1522994-be42-4193-b17a-2ac9eae354fa` (résidu, `CANCELLED`),
+  `0f11e768-74a7-47c0-9ff1-4c97e60e4901` (`t_667bb445`, `CANCELLED`),
+  `a65a4208-b361-4468-ba10-7734b2e3fa8d` (`t_667bb445`, `CANCELLED`),
+  `3dc07e78-35ce-4505-bfc1-d0f106a14fe4` (`t_667bb445`, `CANCELLED`),
+  `3358f539-3046-4577-9b26-42fdddb53b56` (`t_667bb445`, `CANCELLED`),
+  `3593d435-7f41-4f9a-8148-e45062ffd86b` (`t_667bb445`, `CONVERTED`),
+  `ef078d87-98de-4f20-b66a-2f076cd22424` (`t_667bb445`, `CONVERTED`),
+  `baeff89b-7a4b-4802-82d3-5adbdda361c3` (`t_667bb445`, test officiel, `CONVERTED`)
+- réservations (8, toutes `CONFIRMED`) : `27f4d030-1afa-4113-a7a0-86d80ec76e68`
+  (smoke), `e3493963-d708-402d-9cc5-06769aa2cb56`,
   `5f07cb18-e5aa-4e5f-bded-39a57f8dd964`,
   `32336642-ca25-481d-9a84-ed3b1efe25e7`,
-  `77837540-53f4-4f4d-8caf-5a9f33538893`
-- paiements (7) : `be62e8b2-366c-4ebc-beb2-25569c28122e` (smoke),
-  `9182fdaa-c0e6-4f57-978c-7c70bf3c9cbb` (QA),
+  `77837540-53f4-4f4d-8caf-5a9f33538893`,
+  `64eed13e-6ec6-4d20-90ee-d83d167462f9` (`t_667bb445`),
+  `69fde13f-8e7a-48f9-843d-16ef54574766` (`t_667bb445`),
+  `78406a5e-2473-4c28-b003-75a02726bd49` (`t_667bb445`, test officiel)
+- paiements (14, dont 8 `SUCCEEDED` et 6 `CANCELLED` par le scheduler du
+  2026-12-20) : `be62e8b2-366c-4ebc-beb2-25569c28122e` (smoke),
+  `9182fdaa-c0e6-4f57-978c-7c70bf3c9cbb` (QA, `CANCELLED`),
   `f7bbc2d9-b013-4535-a10d-6a3bb2473335`,
   `4d964a91-9834-4c61-84c6-94786c5bea26`,
   `920c2bff-74d1-4ed7-a779-97a4a63bb242`,
   `ebab7d74-863c-4e09-94b0-2ffd55ed6be6`,
-  `78d8481a-181c-42d0-b525-8105cc3c06c0`
+  `78d8481a-181c-42d0-b525-8105cc3c06c0` (résidu, `CANCELLED`),
+  `1c8a0ee3-0ace-42fe-83a7-7675c750caee` (`t_667bb445`, `CANCELLED`),
+  `bd2a2add-8076-4f2f-a0fe-7fbd7b95feab` (`t_667bb445`, `CANCELLED`),
+  `84e7f541-8b11-4e54-9650-d707971c1d25` (`t_667bb445`, `CANCELLED`),
+  `2bd35a83-f223-4d9d-a213-a473ebf88e07` (`t_667bb445`, `CANCELLED`),
+  `19e9f505-8e4f-4e8e-8090-e27c911eafd6` (`t_667bb445`, `SUCCEEDED`),
+  `0b5d7efa-9789-442f-8461-a80a812d3e7e` (`t_667bb445`, `SUCCEEDED`),
+  `c6c782ed-32ac-4465-94b5-d6a68433754b` (`t_667bb445`, test officiel, `SUCCEEDED`)
+- compteurs stricts : 14 brouillons, 14 lignes de brouillon, 14 allocations,
+  22 blocs, 8 réservations, 8 lignes et 8 items de réservation, 14 paiements,
+  14 tentatives, 14 webhooks (dont 6 `payment_intent.canceled`), 8 événements
+  outbox, 32 effets, 24 documents, 8 snapshots, 25 notifications,
+  8 livraisons, 44 clés d'idempotence, 22 événements analytics, 1 utilisateur,
+  1 `auth_users`, 1 compte et 1 session d'authentification.
 
 Tier 2 (optionnel) : exemplaire `e014e364-a7f0-4230-92cd-3f88d246f576`
 (`LYON-E2E-001`), plan `9e7f229b-a95d-4e2b-88a1-7e4d3131a7c7` (retiré
@@ -97,36 +124,43 @@ DATABASE_URL='postgresql://…@127.0.0.1:5432/postgres' \
 ```
 
 Le test crée `passness_cleanup_ephemeral_*`, applique les 64 migrations, insère
-la fixture conforme au manifeste, puis la supprime. Résultat observé :
-**1 fichier, 3 tests passés**.
+la fixture conforme au manifeste, puis la supprime. Résultat observé le
+2026-12-20 avec le manifeste v2 : **1 fichier, 3 tests passés**.
 
-- **Dry-run (lecture seule)** : `mode=dry_run`, `tiers=["tier1"]`, 40 contrôles
-  préalables, 15 clés R2 listées (`r2.status=NOT_REQUESTED`), aucune écriture
-  (compteurs avant/après identiques). Comptages du test à blanc (fixture
-  éphémère) : `booking_drafts {total:8,target:7,expected:7}`,
-  `bookings {total:5,target:5,expected:5}`,
-  `documents {total:15,target:15,expected:15}`,
-  `notifications {total:16,target:16,expected:16}`,
-  `outbox_effects {total:20,target:20,expected:20}`,
-  `payments {total:8,target:7,expected:7}`,
-  `idempotency_records {total:25,target:24,expected:24}`,
-  `product_analytics_events {total:13,target:12,expected:12}`,
+- **Dry-run (lecture seule)** : `mode=dry_run`, `manifestVersion=2`,
+  `tiers=["tier1"]`, 40 contrôles préalables, 24 clés R2 listées
+  (`r2.status=NOT_REQUESTED`), aucune écriture (compteurs avant/après
+  identiques). Comptages du test à blanc (fixture éphémère) :
+  `booking_drafts {total:15,target:14,expected:14}`,
+  `bookings {total:8,target:8,expected:8}`,
+  `documents {total:24,target:24,expected:24}`,
+  `notifications {total:25,target:25,expected:25}`,
+  `outbox_effects {total:32,target:32,expected:32}`,
+  `payments {total:15,target:14,expected:14}`,
+  `idempotency_records {total:45,target:44,expected:44}`,
+  `product_analytics_events {total:23,target:22,expected:22}`,
   `users {total:2,target:1,expected:1}`, `auth_users {total:1,target:1,expected:1}`.
 - **Fail-closed** : un bloc externe inattendu ajouté sur l'exemplaire Lyon fait
   échouer `--apply` (`Contrôle préalable échoué: blocs_item_lyon_hors_manifeste`),
   aucune ligne supprimée, transaction annulée.
 - **Apply complet Tier 1 + Tier 2 + R2** : 26 tables supprimées aux compteurs
-  exacts (`documents:15`, `outbox_effects:20`, `notifications:16`,
-  `inventory_blocks:12`, `booking_drafts:7`, `users:1`, `auth_users:1`,
-  `inventory_items:1`, `destination_translations:2`, `destinations:1`, etc.),
-  `retired.pricing_plans=1`, `r2.status=DELETED` avec 15 requêtes `DELETE`
+  exacts (`notification_deliveries:8`, `outbox_effects:32`, `documents:24`,
+  `document_render_snapshots:8`, `notifications:25`,
+  `product_analytics_events:22`, `payment_webhook_events:14`,
+  `payment_attempts:14`, `outbox_events:8`, `booking_items:8`,
+  `booking_lines:8`, `bookings:8`, `allocations:14`, `inventory_blocks:22`,
+  `booking_draft_lines:14`, `payments:14`, `idempotency_records:44`,
+  `booking_drafts:14`, `users:1`, `auth_users:1`, `inventory_items:1`,
+  `destination_translations:2`, `destinations:1`, etc.),
+  `retired.pricing_plans=1`, `r2.status=DELETED` avec 24 requêtes `DELETE`
   signées, 0 échec. Lignes conservées vérifiées intactes : utilisateur/draft
   Annecy, chaîne Annecy, 4 photos produit, lieu Lyon et fenêtres/traductions du
   plan retiré. Un dry-run rejoué ensuite échoue proprement (plus de cibles).
 
-Ces comptages proviennent de la **fixture locale éphémère** ; le manifeste
+Ces comptages proviennent de la **fixture locale éphémère** ; le manifeste v2
 reprend les compteurs attendus issus des relevés staging du 2026-12-19 (QA
-`t_44a9b5ac` §4, PV `t_97fb403d` §5, PV `t_4ef4a12a` §3.4).
+`t_44a9b5ac` §4, PV `t_97fb403d` §5, PV `t_4ef4a12a` §3.4, PV `t_667bb445` §6)
+et du relevé réel du 2026-12-20 (§2.3–§2.4).
 
 ### 2.3 Dry-run réel sur Neon staging (2026-12-20, lecture seule)
 
@@ -199,16 +233,106 @@ manifeste) — tous égaux au manifeste sauf `payment_webhook_events` :
 
 Tier 2 (non exécuté dans ce dry-run Tier 1) : `inventory_items` cible 1,
 `destinations` cible 1, `destination_translations` cible 2, plan Lyon `ACTIVE`
-1 — conformes. Les 15 clés R2 cibles (`documents.storage_key`) sont présentes
-et cohérentes avec `outbox_effects` (15 clés distinctes) ; le script s'arrête
-avant leur calcul, `r2Keys` non émis.
+1 — conformes. Les 15 clés R2 cibles du manifeste v1 (`documents.storage_key`)
+sont présentes et cohérentes avec `outbox_effects` (15 clés distinctes) ; le
+script s'arrête avant leur calcul, `r2Keys` non émis.
 
-**Décision en attente** : le manifeste n'a pas été élargi ni assoupli dans
-cette PR. Deux options à valider Hamza/Lead avant tout `--apply` : (a) étendre
-le manifeste aux artefacts `t_667bb445` et aux statuts `CANCELLED` + 2
-webhooks, avec tests éphémères adaptés ; (b) traiter ces artefacts séparément.
-Aucun `--apply` tant que le dry-run réel ne passe pas et sans checkpoint
-vérifié + validation explicite.
+**Arbitrage (2026-12-20)** : voir §2.4 — le manifeste a été mis à jour en v2
+par un commit dédié dans cette PR (liste exacte d'IDs, sans élargissement
+générique) et le dry-run réel rejoué avec succès. Aucun `--apply` tant que le
+checkpoint vérifié et la validation explicite de Hamza ne sont pas fournis.
+
+### 2.4 Arbitrage du 2026-12-20 et dry-run v2 (lecture seule)
+
+**Qualification des écarts** (reproduits par le dry-run v1 à `11:07:57Z`, puis
+vérifiés par relevés SQL `SELECT` et le dry-run v2) :
+
+1. **Statuts `CANCELLED` (scheduler)** — attendu, pas une anomalie. Le tick
+   `reconcile-payments` du `2026-12-20` (`00:15Z`–`00:16Z`) a annulé les
+   brouillons expirés non payés : les 2 brouillons cibles v1 (`a533dae9…`,
+   `e1522994…`) et les 4 résidus `t_667bb445` (`0f11e768…`, `a65a4208…`,
+   `3dc07e78…`, `3358f539…`) sont passés `PAYMENT_PROCESSING → CANCELLED`,
+   leurs 6 paiements `REQUIRES_PAYMENT_METHOD → CANCELLED` (tentatives
+   `CANCELLED`, allocations et blocs `RELEASED`). 6 événements
+   `payment_intent.canceled` `PROCESSED` s'ajoutent aux 8
+   `payment_intent.succeeded` : `payment_webhook_events` cibles = **14**.
+   Deux autres annulations (`00:15:59Z`, `00:16:04Z`) concernent d'anciens
+   PaymentIntents du compte historique `uttily-staging-e2e+clerk_test@example.com`
+   (`pi_3U8lw6…`, `pi_3U8m9i…`) : hors périmètre, non ciblées.
+2. **Artefacts `t_667bb445`** — attendu, documentés pour nettoyage dans le PV
+   `t_667bb445` §6. Créés le `2026-12-19` entre `22:26:09Z` et `22:54:18Z`
+   (après le relevé du manifeste v1) sur le compte synthétique
+   `delivered@resend.dev` et l'exemplaire Lyon `LYON-E2E-001` : 7 brouillons
+   (`0f11e768…`, `a65a4208…`, `3dc07e78…`, `3358f539…` `CANCELLED` ;
+   `3593d435…`, `ef078d87…`, `baeff89b…` `CONVERTED`), 3 réservations
+   `CONFIRMED` (`64eed13e…`, `69fde13f…`, `78406a5e…`), 7 paiements (4
+   `CANCELLED`, 3 `SUCCEEDED`), 10 blocs d'inventaire Lyon, 7 lignes de
+   brouillon, 7 allocations, 3 lignes/items de réservation, 7 webhooks,
+   3 événements outbox, 12 effets, 9 documents, 3 snapshots, 9 notifications
+   (6 rappels `delivered@resend.dev` — seuls comptés par le contrôle
+   `notifications_sink_hors_manifeste` — et 3 `BOOKING_CONFIRMED_MERCHANT`
+   `FAILED` vers l'ancien compte de test), 3 livraisons, 20 clés d'idempotence
+   et 10 événements analytics. Aucune référence externe : refunds, amendements,
+   annulations, fulfilment, constats/dommages, audit, adhésions/invitations,
+   RGPD, mouvements, maintenance et séries de blocs manuels sont tous à `0`.
+3. **Décision** — mise à jour du manifeste en **v2** par un commit dédié dans
+   cette PR : ajout des IDs exacts `t_667bb445` (liste en §1 et dans
+   `STAGING_CLEANUP_MANIFEST`), passage des statuts attendus à `CONVERTED:8 /
+   CANCELLED:6`, `CONFIRMED:8`, `SUCCEEDED:8 / CANCELLED:6` et des compteurs
+   stricts à 14/14/14/22/8/8/8/14/14/14/8/32/24/8/25/8/44/22. **Aucun
+   élargissement générique** : le script continue de refuser tout artefact hors
+   manifeste ; l'option « ignorer ces artefacts » est rejetée car ils
+   appartiennent au compte synthétique cible et leur conservation empêcherait
+   le nettoyage complet. Tests unitaires et d'intégration adaptés (fixture
+   éphémère : 14 brouillons, 8 bookings, 6 annulations, 14 webhooks).
+
+**Preuve dry-run v2 (lecture seule) — `2026-12-20T11:09:38Z`** :
+commande `pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --dry-run`
+avec `PASSNESS_STAGING_CLEANUP=1`, `NODE_ENV=test` et
+`PASSNESS_STAGING_DATABASE_URL` issu de l'environnement worker staging (URL et
+secrets non affichés). Transaction `READ ONLY`, aucune écriture, code de sortie
+`0`, `mode=dry_run`, `manifestVersion=2`, `tiers=["tier1"]`, **40 contrôles
+préalables validés**, 24 clés R2 listées (`r2.status=NOT_REQUESTED`,
+24 distinctes et cohérentes avec `outbox_effects`). Compteurs observés
+(`total` / `target` / `expected`) :
+
+| Table | total | target | expected |
+| --- | ---: | ---: | ---: |
+| users | 5 | 1 | 1 |
+| auth_users | 3 | 1 | 1 |
+| auth_accounts | 3 | 1 | 1 |
+| auth_sessions | 3 | 1 | 1 |
+| auth_two_factors | 0 | 0 | 0 |
+| booking_drafts | 24 | 14 | 14 |
+| booking_draft_lines | 22 | 14 | 14 |
+| allocations | 22 | 14 | 14 |
+| inventory_blocks | 35 | 22 | 22 |
+| bookings | 13 | 8 | 8 |
+| booking_lines | 13 | 8 | 8 |
+| booking_items | 13 | 8 | 8 |
+| payments | 21 | 14 | 14 |
+| payment_attempts | 19 | 14 | 14 |
+| payment_webhook_events | 36 | 14 | 14 |
+| outbox_events | 14 | 8 | 8 |
+| outbox_effects | 52 | 32 | 32 |
+| documents | 36 | 24 | 24 |
+| document_render_snapshots | 13 | 8 | 8 |
+| notifications | 28 | 25 | 25 |
+| notification_deliveries | 12 | 8 | 8 |
+| idempotency_records | 59 | 44 | 44 |
+| product_analytics_events | 81 | 22 | 22 |
+
+**Preuve dry-run v2 Tier 1 + Tier 2 — `2026-12-20T11:09:51Z`** :
+`--dry-run --include-tier2`, sortie `0`, `tiers=["tier1","tier2"]`,
+**61 contrôles préalables validés**, `plannedRetire={pricing_plans:1}`,
+objectifs Tier 2 conformes (`inventory_items 2/1/1`, `destinations 2/1/1`,
+`destination_translations 4/2/2`). Aucune écriture.
+
+**Tests rejoués le 2026-12-20** : `cleanup-staging-smoke.test.mjs` +
+`seed-staging-demo.test.mjs` → 21 tests passés ; test d'intégration éphémère
+local → 3 tests passés (dry-run, fail-closed, apply complet Tier 1 + Tier 2 +
+R2 sur `passness_cleanup_ephemeral_*`, base supprimée ensuite). Aucun
+`--apply` ni écriture sur staging.
 
 ## 3. Documentation livrée
 
@@ -234,9 +358,11 @@ vérifié + validation explicite.
 
 - Exécuter le **dry-run réel** contre la base Neon staging (lecture seule),
   vérifier que les compteurs observés égalent le manifeste. **Fait le
-  2026-12-20T10:45:32Z** : fail-closed (statuts `CANCELLED` après scheduler,
-  `payment_webhook_events` 7 vs 5, artefacts `t_667bb445` hors manifeste) —
-  détail §2.3.
+  2026-12-20** : premier passage `10:45:32Z` fail-closed (statuts `CANCELLED`
+  après scheduler, `payment_webhook_events` 7 vs 5, artefacts `t_667bb445` hors
+  manifeste, §2.3) ; après arbitrage et manifeste v2, dry-run complet réussi à
+  `11:09:38Z` (Tier 1, 40 contrôles) et `11:09:51Z` (Tier 1 + Tier 2,
+  61 contrôles), §2.4.
 - Obtenir le **checkpoint vérifié** (branche/snapshot Neon ou dump restauré et
   contrôlé) et la **validation explicite de Hamza** avant tout `--apply`.
 - Aucun exercice de rollback staging (Web, worker, Better Auth/Clerk, Neon) ;

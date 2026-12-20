@@ -35,14 +35,17 @@ const LYON_ITEM = t2.items[0];
 const ANNECY_PLAN = t2.kept.annecyPlanId;
 const LYON_PLAN = t2.retirePlans[0];
 
-// Association stable entre les 7 brouillons et les 7 paiements (5 convertis,
-// 2 en attente). Les bookings existent pour les index 0,2,3,4,5.
+// Association stable entre les 14 brouillons et les 14 paiements (8 convertis,
+// 6 annulés par le scheduler). Les bookings existent pour les index 0,2,3,4,5,11,12,13.
 const BOOKING_BY_DRAFT_INDEX = new Map([
   [0, t1.bookings[0]],
   [2, t1.bookings[1]],
   [3, t1.bookings[2]],
   [4, t1.bookings[3]],
   [5, t1.bookings[4]],
+  [11, t1.bookings[5]],
+  [12, t1.bookings[6]],
+  [13, t1.bookings[7]],
 ]);
 
 function dbUrlFor(name) {
@@ -202,7 +205,8 @@ async function insertStagingFixture(sql) {
         await tx`UPDATE "allocations" SET "status" = 'CONVERTED' WHERE "inventory_block_id" = ${holdBlockId}`;
         await tx`UPDATE "inventory_blocks" SET "status" = 'CONVERTED' WHERE "id" = ${holdBlockId}`;
       } else {
-        await tx`UPDATE "inventory_blocks" SET "status" = 'PAYMENT_PROCESSING' WHERE "id" = ${holdBlockId}`;
+        await tx`UPDATE "allocations" SET "status" = 'RELEASED' WHERE "inventory_block_id" = ${holdBlockId}`;
+        await tx`UPDATE "inventory_blocks" SET "status" = 'RELEASED' WHERE "id" = ${holdBlockId}`;
       }
     }
     const paymentId = paymentByDraft.get(draftId);
@@ -211,20 +215,20 @@ async function insertStagingFixture(sql) {
           "id", "organization_id", "draft_id", "customer_user_id", "status", "amount_minor",
           "tax_status", "tax_amount_minor", "commission_amount_minor",
           "financial_terms_version", "legal_terms_version", "terms_acceptance_snapshot",
-          "connected_account_id", "settlement_merchant_mode", "environment", "processing_deadline_at", "succeeded_at"
+          "connected_account_id", "settlement_merchant_mode", "environment", "processing_deadline_at", "succeeded_at", "cancelled_at"
         ) VALUES (
           ${paymentId}, ${ORG}, ${draftId}, ${customerId}, ${paymentStatus}, 18190,
           'NOT_APPLICABLE', 0, 300,
           'v1', 'v1', ${json({ termsVersion: 'v1', source: 'staging-cleanup-test' })},
           'acct_test_staging', 'PLATFORM', 'TEST',
-          now() + interval '30 minutes', ${succeeded ? new Date() : null}
+          now() + interval '30 minutes', ${succeeded ? new Date() : null}, ${succeeded ? null : new Date()}
         )`;
       await tx`INSERT INTO "payment_attempts" (
           "id", "organization_id", "payment_id", "attempt_number", "status",
           "provider_payment_intent_id", "provider_idempotency_key", "provider_status"
         ) VALUES (
           ${randomUUID()}, ${ORG}, ${paymentId}, 1, ${paymentStatus},
-          ${`pi_test_${paymentId.slice(0, 8)}`}, ${`idem_${paymentId}`}, ${succeeded ? 'succeeded' : 'requires_payment_method'}
+          ${`pi_test_${paymentId.slice(0, 8)}`}, ${`idem_${paymentId}`}, ${succeeded ? 'succeeded' : 'canceled'}
         )`;
     }
     return { draftLineId, holdBlockId, offsetDays };
@@ -241,8 +245,8 @@ async function insertStagingFixture(sql) {
       draftId,
       customerId: targetUser.id,
       locationId: LYON_LOCATION,
-      status: converted ? 'CONVERTED' : 'PAYMENT_PROCESSING',
-      paymentStatus: converted ? 'SUCCEEDED' : 'REQUIRES_PAYMENT_METHOD',
+      status: converted ? 'CONVERTED' : 'CANCELLED',
+      paymentStatus: converted ? 'SUCCEEDED' : 'CANCELLED',
       succeeded: converted,
       offsetDays: 400 + index * 10,
     });
@@ -260,8 +264,20 @@ async function insertStagingFixture(sql) {
       customerId: targetUser.id,
     });
 
+    const providerIntent = `pi_test_${paymentId.slice(0, 8)}`;
+    await tx`INSERT INTO "payment_webhook_events" (
+        "id", "organization_id", "environment", "provider_event_id", "provider_event_created_at",
+        "event_type", "provider_object_id", "api_version", "payload_sha256", "normalized_payload",
+        "status", "processed_at"
+      ) VALUES (
+        ${randomUUID()}, ${ORG}, 'TEST', ${`evt_test_${paymentId.slice(0, 8)}`}, 1797714000,
+        ${converted ? 'payment_intent.succeeded' : 'payment_intent.canceled'}, ${providerIntent},
+        '2025-01-27.acacia', ${'b'.repeat(64)},
+        ${json({ type: converted ? 'payment_intent.succeeded' : 'payment_intent.canceled', paymentId })}, 'PROCESSED', now()
+      )`;
+
     if (!converted) {
-      // Une deuxième clé d'idempotence de paiement pour atteindre 17 lignes.
+      // Une deuxième clé d'idempotence de paiement par résidu annulé.
       idemRows.push({
         id: randomUUID(),
         operation: 'initiate_payment',
@@ -309,17 +325,6 @@ async function insertStagingFixture(sql) {
     await tx`INSERT INTO "booking_items" (
         "id", "booking_id", "booking_line_id", "inventory_item_id", "source_hold_block_id", "booking_block_id"
       ) VALUES (${bookingItemId}, ${bookingId}, ${bookingLineId}, ${LYON_ITEM}, ${chain.holdBlockId}, ${bookingBlockId})`;
-
-    const providerIntent = `pi_test_${paymentId.slice(0, 8)}`;
-    await tx`INSERT INTO "payment_webhook_events" (
-        "id", "organization_id", "environment", "provider_event_id", "provider_event_created_at",
-        "event_type", "provider_object_id", "api_version", "payload_sha256", "normalized_payload",
-        "status", "processed_at"
-      ) VALUES (
-        ${randomUUID()}, ${ORG}, 'TEST', ${`evt_test_${paymentId.slice(0, 8)}`}, 1797714000,
-        'payment_intent.succeeded', ${providerIntent}, '2025-01-27.acacia', ${'b'.repeat(64)},
-        ${json({ type: 'payment_intent.succeeded', bookingId })}, 'PROCESSED', now()
-      )`;
 
     const outboxId = randomUUID();
     const snapshotId = randomUUID();
@@ -398,9 +403,9 @@ async function insertStagingFixture(sql) {
       VALUES (${notification.id}, ${ORG}, ${notification.bookingId}, ${notification.template}, ${notification.recipient}, ${notification.status}, ${notification.key}, CASE WHEN ${notification.status} = 'SENT' THEN now() ELSE NULL END)`;
   }
 
-  // 24 lignes d'idempotence cibles (7 create_booking_draft + 17 initiate_payment) + 1 conservée.
-  expect(idemRows).toHaveLength(16);
-  for (let index = 0; index < 8; index += 1) {
+  // 44 lignes d'idempotence cibles (14 create_booking_draft + 30 initiate_payment) + 1 conservée.
+  expect(idemRows).toHaveLength(34);
+  for (let index = 0; index < 10; index += 1) {
     idemRows.push({
       id: randomUUID(),
       operation: 'initiate_payment',
@@ -408,7 +413,7 @@ async function insertStagingFixture(sql) {
       customerId: targetUser.id,
     });
   }
-  expect(idemRows).toHaveLength(24);
+  expect(idemRows).toHaveLength(44);
   for (const row of idemRows) {
     await tx`INSERT INTO "idempotency_records" ("id", "organization_id", "operation", "key", "request_fingerprint", "status", "resource_id",
         "response_status_code", "response_body", "completed_at")
@@ -422,9 +427,9 @@ async function insertStagingFixture(sql) {
     )
     VALUES (${randomUUID()}, ${ORG}, 'create_booking_draft', 'keep_key', ${'a'.repeat(64)}, 'COMPLETED', ${randomUUID()},
       201, ${json({ ok: true })}, now())`;
-  expect(createDraftIdempotencyIds).toHaveLength(7);
+  expect(createDraftIdempotencyIds).toHaveLength(14);
 
-  // 12 événements analytics cibles + 1 conservé.
+  // 22 événements analytics cibles + 1 conservé.
   for (const bookingId of t1.bookings) {
     await tx`INSERT INTO "product_analytics_events" ("id", "event_type", "environment", "source_id", "occurred_at")
       VALUES (${randomUUID()}, 'BOOKING_CONFIRMED', 'DEVELOPMENT', ${bookingId}, now())`;
@@ -562,26 +567,26 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
     expect(summary.mode).toBe('dry_run');
     expect(summary.tiers).toEqual(['tier1']);
     expect(summary.deleted.booking_drafts).toBe(0);
-    expect(summary.before.booking_drafts).toEqual({ total: 8, target: 7, expected: 7 });
-    expect(summary.before.bookings).toEqual({ total: 5, target: 5, expected: 5 });
-    expect(summary.before.documents).toEqual({ total: 15, target: 15, expected: 15 });
-    expect(summary.before.notifications).toEqual({ total: 16, target: 16, expected: 16 });
-    expect(summary.before.idempotency_records).toEqual({ total: 25, target: 24, expected: 24 });
+    expect(summary.before.booking_drafts).toEqual({ total: 15, target: 14, expected: 14 });
+    expect(summary.before.bookings).toEqual({ total: 8, target: 8, expected: 8 });
+    expect(summary.before.documents).toEqual({ total: 24, target: 24, expected: 24 });
+    expect(summary.before.notifications).toEqual({ total: 25, target: 25, expected: 25 });
+    expect(summary.before.idempotency_records).toEqual({ total: 45, target: 44, expected: 44 });
     expect(summary.before.product_analytics_events).toEqual({
-      total: 13,
-      target: 12,
-      expected: 12,
+      total: 23,
+      target: 22,
+      expected: 22,
     });
     expect(summary.after.booking_drafts.totalPredicted).toBe(1);
     expect(summary.after.documents).toEqual({
-      totalBefore: 15,
-      plannedDelete: 15,
+      totalBefore: 24,
+      plannedDelete: 24,
       totalPredicted: 0,
       targetPredicted: 0,
     });
     expect(summary.r2.status).toBe('NOT_REQUESTED');
-    expect(summary.r2.keysCount).toBe(15);
-    expect(new Set(summary.r2.keys).size).toBe(15);
+    expect(summary.r2.keysCount).toBe(24);
+    expect(new Set(summary.r2.keys).size).toBe(24);
     expect(summary.r2.deleted).toBe(0);
     expect(summary.targetIds.drafts).toEqual([...t1.drafts]);
     expect(summary.targetIds.bookings).toEqual([...t1.bookings]);
@@ -643,7 +648,7 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
           (SELECT count(*)::int FROM bookings WHERE id = ANY(${sql.array(t1.bookings)}::uuid[])) AS bookings,
           (SELECT count(*)::int FROM documents) AS documents
       `;
-      expect(counts[0]).toEqual({ drafts: 7, bookings: 5, documents: 15 });
+      expect(counts[0]).toEqual({ drafts: 14, bookings: 8, documents: 24 });
     } finally {
       await sql`DELETE FROM "inventory_blocks" WHERE id = ${strayBlock}`;
     }
@@ -653,7 +658,7 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
     const targetKeys = (await sql`SELECT storage_key FROM documents ORDER BY storage_key`).map(
       (row) => row.storage_key,
     );
-    expect(targetKeys).toHaveLength(15);
+    expect(targetKeys).toHaveLength(24);
 
     const requests = [];
     const server = createServer((request, response) => {
@@ -686,24 +691,24 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
       expect(summary.checkpoint).toBe('test-checkpoint-20261219');
       expect(summary.cleanupTriggers).toHaveLength(10);
       expect(summary.deleted).toEqual({
-        notification_deliveries: 5,
-        outbox_effects: 20,
-        documents: 15,
-        document_render_snapshots: 5,
-        notifications: 16,
-        product_analytics_events: 12,
-        payment_webhook_events: 5,
-        payment_attempts: 7,
-        outbox_events: 5,
-        booking_items: 5,
-        booking_lines: 5,
-        bookings: 5,
-        allocations: 7,
-        inventory_blocks: 12,
-        booking_draft_lines: 7,
-        payments: 7,
-        idempotency_records: 24,
-        booking_drafts: 7,
+        notification_deliveries: 8,
+        outbox_effects: 32,
+        documents: 24,
+        document_render_snapshots: 8,
+        notifications: 25,
+        product_analytics_events: 22,
+        payment_webhook_events: 14,
+        payment_attempts: 14,
+        outbox_events: 8,
+        booking_items: 8,
+        booking_lines: 8,
+        bookings: 8,
+        allocations: 14,
+        inventory_blocks: 22,
+        booking_draft_lines: 14,
+        payments: 14,
+        idempotency_records: 44,
+        booking_drafts: 14,
         auth_two_factors: 0,
         auth_sessions: 1,
         auth_accounts: 1,
@@ -719,10 +724,10 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
         expect(values.target, table).toBe(0);
       }
       expect(summary.r2.status).toBe('DELETED');
-      expect(summary.r2.deleted).toBe(15);
+      expect(summary.r2.deleted).toBe(24);
       expect(summary.r2.failed).toBe(0);
       expect(summary.r2.keys.sort()).toEqual(targetKeys);
-      expect(requests).toHaveLength(15);
+      expect(requests).toHaveLength(24);
       for (const request of requests) {
         expect(request.method).toBe('DELETE');
         expect(request.url.startsWith('/uttily-staging-documents/')).toBe(true);

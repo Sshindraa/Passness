@@ -5,12 +5,16 @@
 production, aucune donnée LIVE, aucun secret dans les commandes, sorties ou
 rapports.
 
-**État au 2026-12-19** : procédure et script livrés, testés sur base éphémère
-locale ; **aucune suppression n'a été exécutée sur staging**. L'exécution réelle
-exige un checkpoint vérifié et la validation explicite de Hamza.
+**État au 2026-12-20** : procédure et script livrés, testés sur base éphémère
+locale ; manifeste v2 (artefacts `t_667bb445` + statuts `CANCELLED` du
+scheduler) et dry-run réel en lecture seule réussi sur Neon staging ; **aucune
+suppression n'a été exécutée sur staging**. L'exécution réelle exige un
+checkpoint vérifié et la validation explicite de Hamza.
 
-Références : constat QA `t_44a9b5ac` §4, artefacts `t_97fb403d` §5 et
-`t_4ef4a12a` §3.4, manifeste dans
+Références : constat QA `t_44a9b5ac` §4, artefacts `t_97fb403d` §5,
+`t_4ef4a12a` §3.4 et `t_667bb445` §6, PV d'arbitrage
+[`pv-staging-cleanup-rollback-2026-12-19.md`](../implementation/pv-staging-cleanup-rollback-2026-12-19.md),
+manifeste dans
 [`packages/database/scripts/cleanup-staging-smoke.mjs`](../../packages/database/scripts/cleanup-staging-smoke.mjs).
 
 ## 1. Périmètre
@@ -23,14 +27,41 @@ Références : constat QA `t_44a9b5ac` §4, artefacts `t_97fb403d` §5 et
 | Réservation smoke | `27f4d030-1afa-4113-a7a0-86d80ec76e68` (draft `c3cb9591-e79b-494f-af44-796d4ebc95d8`, paiement `be62e8b2-366c-4ebc-beb2-25569c28122e`) |
 | Brouillon QA | `a533dae9-0810-45ea-9301-8299244629d1` (paiement `9182fdaa-c0e6-4f57-978c-7c70bf3c9cbb`, bloc `4d35e63c-1ff1-4026-8e6c-4bfd6540a7a1`, allocation `e3eaf72c-53e1-4045-a8bb-802cc4be48fb`, ligne `804bb0e5-973c-4d60-9471-94a700d4bca5`) |
 | Artéfacts `t_97fb403d` | brouillons `a3689ca3-50f5-4b0c-a572-ada2994df27d`, `a5f2d390-fea7-4e4e-a1ac-a96d796b6e78`, `783a6462-cf5c-4252-986e-b0e8312c526a`, `ea492758-dd55-42af-aa75-be506b9633bc`, `e1522994-be42-4193-b17a-2ac9eae354fa` ; réservations `e3493963-d708-402d-9cc5-06769aa2cb56`, `5f07cb18-e5aa-4e5f-bded-39a57f8dd964`, `32336642-ca25-481d-9a84-ed3b1efe25e7`, `77837540-53f4-4f4d-8caf-5a9f33538893` ; paiements `f7bbc2d9-b013-4535-a10d-6a3bb2473335`, `4d964a91-9834-4c61-84c6-94786c5bea26`, `920c2bff-74d1-4ed7-a779-97a4a63bb242`, `ebab7d74-863c-4e09-94b0-2ffd55ed6be6`, `78d8481a-181c-42d0-b525-8105cc3c06c0` |
+| Artefacts `t_667bb445` (manifeste v2) | 7 brouillons, 3 réservations, 7 paiements — IDs exacts ci-dessous (PV `t_667bb445` §6) |
+
+Artefacts `t_667bb445` ajoutés au manifeste v2 (compte synthétique
+`delivered@resend.dev`, exemplaire Lyon `LYON-E2E-001`) :
+
+- brouillons (7) : `0f11e768-74a7-47c0-9ff1-4c97e60e4901` (`CANCELLED`),
+  `a65a4208-b361-4468-ba10-7734b2e3fa8d` (`CANCELLED`),
+  `3dc07e78-35ce-4505-bfc1-d0f106a14fe4` (`CANCELLED`),
+  `3358f539-3046-4577-9b26-42fdddb53b56` (`CANCELLED`),
+  `3593d435-7f41-4f9a-8148-e45062ffd86b` (`CONVERTED`),
+  `ef078d87-98de-4f20-b66a-2f076cd22424` (`CONVERTED`),
+  `baeff89b-7a4b-4802-82d3-5adbdda361c3` (`CONVERTED`, test officiel)
+- réservations (3) : `64eed13e-6ec6-4d20-90ee-d83d167462f9`,
+  `69fde13f-8e7a-48f9-843d-16ef54574766`,
+  `78406a5e-2473-4c28-b003-75a02726bd49` (toutes `CONFIRMED`)
+- paiements (7) : `1c8a0ee3-0ace-42fe-83a7-7675c750caee` (`CANCELLED`),
+  `bd2a2add-8076-4f2f-a0fe-7fbd7b95feab` (`CANCELLED`),
+  `84e7f541-8b11-4e54-9650-d707971c1d25` (`CANCELLED`),
+  `2bd35a83-f223-4d9d-a213-a473ebf88e07` (`CANCELLED`),
+  `19e9f505-8e4f-4e8e-8090-e27c911eafd6` (`SUCCEEDED`),
+  `0b5d7efa-9789-442f-8461-a80a812d3e7e` (`SUCCEEDED`),
+  `c6c782ed-32ac-4465-94b5-d6a68433754b` (`SUCCEEDED`, test officiel)
 
 Chaîne supprimée : drafts, lignes de draft, allocations, blocs d'inventaire,
 réservations, lignes et items de réservation, paiements, tentatives, webhooks,
-événements et effets outbox, documents et snapshots de rendu (15 clés R2),
+événements et effets outbox, documents et snapshots de rendu (24 clés R2),
 notifications et livraisons, clés d'idempotence, événements analytics, sessions,
 comptes et facteurs d'authentification, `users`, `auth_users`. Les compteurs
 attendus stricts sont dans `STAGING_CLEANUP_MANIFEST.tier1.expected` (23 tables,
-173 lignes cibles au total, dont 15 documents et 12 blocs).
+305 lignes cibles au total, dont 24 documents et 22 blocs). Statuts attendus :
+8 brouillons `CONVERTED` / 6 `CANCELLED` (dont 2 passages par le scheduler du
+2026-12-20), 8 réservations `CONFIRMED`, 8 paiements `SUCCEEDED` / 6
+`CANCELLED`, 14 webhooks cibles (dont 6 `payment_intent.canceled`). Aucun
+élargissement générique : seuls ces IDs exacts sont ajoutés ; tout artefact
+supplémentaire fait échouer le contrôle préalable.
 
 ### Tier 2 (optionnel) — retrait de la fixture Lyon
 
@@ -121,7 +152,7 @@ pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --a
 export CONFIRM_STAGING_CLEANUP_TIER2=1
 pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --apply --include-tier2
 
-# 4) Variante avec suppression des 15 clés R2 (après commit DB)
+# 4) Variante avec suppression des 24 clés R2 (après commit DB)
 export R2_ACCOUNT_ID='…' R2_ACCESS_KEY_ID='…' R2_SECRET_ACCESS_KEY='…' R2_BUCKET_NAME='uttily-staging-documents'
 pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --apply --apply-r2
 ```
@@ -169,6 +200,7 @@ des déclencheurs :
 pnpm --filter @passness/database exec vitest run scripts/cleanup-staging-smoke.test.mjs
 ```
 
-Le résultat observé le 2026-12-19 (3 tests d'intégration réussis, 15 tests
-unitaires) est consigné dans
-[`pv-staging-cleanup-rollback-2026-12-19.md`](../implementation/pv-staging-cleanup-rollback-2026-12-19.md).
+Le résultat observé le 2026-12-20 avec le manifeste v2 (dry-run, fail-closed,
+apply complet Tier 1 + Tier 2 + R2 sur base éphémère) est consigné dans
+[`pv-staging-cleanup-rollback-2026-12-19.md`](../implementation/pv-staging-cleanup-rollback-2026-12-19.md)
+(§2.2 et §2.4, avec le dry-run réel en lecture seule sur staging).

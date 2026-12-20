@@ -41,12 +41,19 @@ export class StagingCleanupError extends Error {
 
 const TIER1_DRAFTS = Object.freeze([
   'c3cb9591-e79b-494f-af44-796d4ebc95d8', // smoke 27f4d030 (CONVERTED)
-  'a533dae9-0810-45ea-9301-8299244629d1', // brouillon QA (PAYMENT_PROCESSING)
+  'a533dae9-0810-45ea-9301-8299244629d1', // brouillon QA (CANCELLED scheduler 2026-12-20)
   'a3689ca3-50f5-4b0c-a572-ada2994df27d', // t_97fb403d mise au point 1 (CONVERTED)
   'a5f2d390-fea7-4e4e-a1ac-a96d796b6e78', // t_97fb403d mise au point 2 (CONVERTED)
   '783a6462-cf5c-4252-986e-b0e8312c526a', // t_97fb403d mise au point 3 (CONVERTED)
   'ea492758-dd55-42af-aa75-be506b9633bc', // t_97fb403d test officiel (CONVERTED)
-  'e1522994-be42-4193-b17a-2ac9eae354fa', // t_97fb403d résidu non payé (PAYMENT_PROCESSING)
+  'e1522994-be42-4193-b17a-2ac9eae354fa', // t_97fb403d résidu non payé (CANCELLED scheduler 2026-12-20)
+  '0f11e768-74a7-47c0-9ff1-4c97e60e4901', // t_667bb445 résidu non payé 1 (CANCELLED)
+  'a65a4208-b361-4468-ba10-7734b2e3fa8d', // t_667bb445 résidu non payé 2 (CANCELLED)
+  '3dc07e78-35ce-4505-bfc1-d0f106a14fe4', // t_667bb445 résidu non payé 3 (CANCELLED)
+  '3358f539-3046-4577-9b26-42fdddb53b56', // t_667bb445 résidu non payé 4 (CANCELLED)
+  '3593d435-7f41-4f9a-8148-e45062ffd86b', // t_667bb445 vérification fonctionnelle 1 (CONVERTED)
+  'ef078d87-98de-4f20-b66a-2f076cd22424', // t_667bb445 vérification fonctionnelle 2 (CONVERTED)
+  'baeff89b-7a4b-4802-82d3-5adbdda361c3', // t_667bb445 test officiel (CONVERTED)
 ]);
 
 const TIER1_BOOKINGS = Object.freeze([
@@ -55,16 +62,26 @@ const TIER1_BOOKINGS = Object.freeze([
   '5f07cb18-e5aa-4e5f-bded-39a57f8dd964', // t_97fb403d mise au point 2
   '32336642-ca25-481d-9a84-ed3b1efe25e7', // t_97fb403d mise au point 3
   '77837540-53f4-4f4d-8caf-5a9f33538893', // t_97fb403d test officiel
+  '64eed13e-6ec6-4d20-90ee-d83d167462f9', // t_667bb445 vérification fonctionnelle 1
+  '69fde13f-8e7a-48f9-843d-16ef54574766', // t_667bb445 vérification fonctionnelle 2
+  '78406a5e-2473-4c28-b003-75a02726bd49', // t_667bb445 test officiel
 ]);
 
 const TIER1_PAYMENTS = Object.freeze([
   'be62e8b2-366c-4ebc-beb2-25569c28122e', // smoke (SUCCEEDED)
-  '9182fdaa-c0e6-4f57-978c-7c70bf3c9cbb', // QA (REQUIRES_PAYMENT_METHOD)
+  '9182fdaa-c0e6-4f57-978c-7c70bf3c9cbb', // QA (CANCELLED scheduler 2026-12-20)
   'f7bbc2d9-b013-4535-a10d-6a3bb2473335', // t_97fb403d 1 (SUCCEEDED)
   '4d964a91-9834-4c61-84c6-94786c5bea26', // t_97fb403d 2 (SUCCEEDED)
   '920c2bff-74d1-4ed7-a779-97a4a63bb242', // t_97fb403d 3 (SUCCEEDED)
   'ebab7d74-863c-4e09-94b0-2ffd55ed6be6', // t_97fb403d officiel (SUCCEEDED)
-  '78d8481a-181c-42d0-b525-8105cc3c06c0', // t_97fb403d résidu (REQUIRES_PAYMENT_METHOD)
+  '78d8481a-181c-42d0-b525-8105cc3c06c0', // t_97fb403d résidu (CANCELLED scheduler 2026-12-20)
+  '1c8a0ee3-0ace-42fe-83a7-7675c750caee', // t_667bb445 résidu non payé 1 (CANCELLED)
+  'bd2a2add-8076-4f2f-a0fe-7fbd7b95feab', // t_667bb445 résidu non payé 2 (CANCELLED)
+  '84e7f541-8b11-4e54-9650-d707971c1d25', // t_667bb445 résidu non payé 3 (CANCELLED)
+  '2bd35a83-f223-4d9d-a213-a473ebf88e07', // t_667bb445 résidu non payé 4 (CANCELLED)
+  '19e9f505-8e4f-4e8e-8090-e27c911eafd6', // t_667bb445 vérification fonctionnelle 1 (SUCCEEDED)
+  '0b5d7efa-9789-442f-8461-a80a812d3e7e', // t_667bb445 vérification fonctionnelle 2 (SUCCEEDED)
+  'c6c782ed-32ac-4465-94b5-d6a68433754b', // t_667bb445 test officiel (SUCCEEDED)
 ]);
 
 // Déclencheurs d'immutabilité/append-only qui bloquent la suppression des
@@ -113,8 +130,9 @@ export const CLEANUP_IMMUTABILITY_TRIGGERS = Object.freeze([
 ]);
 
 export const STAGING_CLEANUP_MANIFEST = Object.freeze({
-  version: 1,
-  reference: 'QA t_44a9b5ac §4 + PV t_97fb403d §5 + PV t_4ef4a12a §3.4 (staging, 2026-12-19)',
+  version: 2,
+  reference:
+    'QA t_44a9b5ac §4 + PV t_97fb403d §5 + PV t_4ef4a12a §3.4 + PV t_667bb445 §6 (staging, 2026-12-19) + dry-run réel 2026-12-20 (statuts CANCELLED scheduler, artefacts t_667bb445)',
   tier1: Object.freeze({
     users: Object.freeze([
       Object.freeze({ id: '47cd7c8f-aa92-4b54-8e96-6f02f8da74e5', email: 'delivered@resend.dev' }),
@@ -126,9 +144,9 @@ export const STAGING_CLEANUP_MANIFEST = Object.freeze({
     bookings: TIER1_BOOKINGS,
     payments: TIER1_PAYMENTS,
     statuses: Object.freeze({
-      drafts: Object.freeze({ CONVERTED: 5, PAYMENT_PROCESSING: 2 }),
-      bookings: Object.freeze({ CONFIRMED: 5 }),
-      payments: Object.freeze({ SUCCEEDED: 5, REQUIRES_PAYMENT_METHOD: 2 }),
+      drafts: Object.freeze({ CONVERTED: 8, CANCELLED: 6 }),
+      bookings: Object.freeze({ CONFIRMED: 8 }),
+      payments: Object.freeze({ SUCCEEDED: 8, CANCELLED: 6 }),
     }),
     // Compteurs attendus, dérivés des IDs racines ci-dessus. Toute différence
     // (nouvelle ligne liée, ligne disparue) bloque l'exécution.
@@ -138,24 +156,24 @@ export const STAGING_CLEANUP_MANIFEST = Object.freeze({
       auth_accounts: 1,
       auth_sessions: 1,
       auth_two_factors: 0,
-      booking_drafts: 7,
-      booking_draft_lines: 7,
-      allocations: 7,
-      inventory_blocks: 12,
-      bookings: 5,
-      booking_lines: 5,
-      booking_items: 5,
-      payments: 7,
-      payment_attempts: 7,
-      payment_webhook_events: 5,
-      outbox_events: 5,
-      outbox_effects: 20,
-      documents: 15,
-      document_render_snapshots: 5,
-      notifications: 16,
-      notification_deliveries: 5,
-      idempotency_records: 24,
-      product_analytics_events: 12,
+      booking_drafts: 14,
+      booking_draft_lines: 14,
+      allocations: 14,
+      inventory_blocks: 22,
+      bookings: 8,
+      booking_lines: 8,
+      booking_items: 8,
+      payments: 14,
+      payment_attempts: 14,
+      payment_webhook_events: 14,
+      outbox_events: 8,
+      outbox_effects: 32,
+      documents: 24,
+      document_render_snapshots: 8,
+      notifications: 25,
+      notification_deliveries: 8,
+      idempotency_records: 44,
+      product_analytics_events: 22,
     }),
   }),
   tier2: Object.freeze({
@@ -190,7 +208,7 @@ export const STAGING_CLEANUP_MANIFEST = Object.freeze({
 });
 
 export function validateManifest(manifest = STAGING_CLEANUP_MANIFEST) {
-  if (manifest.version !== 1) {
+  if (manifest.version !== 2) {
     throw new StagingCleanupError('Version de manifeste de nettoyage staging non supportée.');
   }
 
@@ -661,12 +679,12 @@ async function executeCleanup(tx, sql, plan) {
     manifest.tier1.statuses.drafts.CONVERTED,
   );
   assertCheck(
-    'drafts_cibles_payment_processing',
+    'drafts_cibles_cancelled',
     await count(tx`
       SELECT count(*)::int AS n FROM booking_drafts
-      WHERE id = ANY(${ua(ids.drafts)}::uuid[]) AND status = 'PAYMENT_PROCESSING'
+      WHERE id = ANY(${ua(ids.drafts)}::uuid[]) AND status = 'CANCELLED'
     `),
-    manifest.tier1.statuses.drafts.PAYMENT_PROCESSING,
+    manifest.tier1.statuses.drafts.CANCELLED,
   );
   assertCheck(
     'payments_cibles_succeeded',
@@ -677,12 +695,12 @@ async function executeCleanup(tx, sql, plan) {
     manifest.tier1.statuses.payments.SUCCEEDED,
   );
   assertCheck(
-    'payments_cibles_requires_payment_method',
+    'payments_cibles_cancelled',
     await count(tx`
       SELECT count(*)::int AS n FROM payments
-      WHERE id = ANY(${ua(ids.payments)}::uuid[]) AND status = 'REQUIRES_PAYMENT_METHOD'
+      WHERE id = ANY(${ua(ids.payments)}::uuid[]) AND status = 'CANCELLED'
     `),
-    manifest.tier1.statuses.payments.REQUIRES_PAYMENT_METHOD,
+    manifest.tier1.statuses.payments.CANCELLED,
   );
 
   // Aucune autre ligne du compte synthétique hors manifeste

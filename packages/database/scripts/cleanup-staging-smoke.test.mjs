@@ -141,11 +141,12 @@ describe('nettoyage staging — garde-fous d’environnement', () => {
 describe('nettoyage staging — manifeste de cibles', () => {
   it('est valide et ne contient aucun doublon', () => {
     expect(validateManifest()).toBe(true);
+    expect(STAGING_CLEANUP_MANIFEST.version).toBe(2);
     expect(STAGING_CLEANUP_MANIFEST.tier1.users).toHaveLength(1);
     expect(STAGING_CLEANUP_MANIFEST.tier1.authUsers).toHaveLength(1);
-    expect(STAGING_CLEANUP_MANIFEST.tier1.drafts).toHaveLength(7);
-    expect(STAGING_CLEANUP_MANIFEST.tier1.bookings).toHaveLength(5);
-    expect(STAGING_CLEANUP_MANIFEST.tier1.payments).toHaveLength(7);
+    expect(STAGING_CLEANUP_MANIFEST.tier1.drafts).toHaveLength(14);
+    expect(STAGING_CLEANUP_MANIFEST.tier1.bookings).toHaveLength(8);
+    expect(STAGING_CLEANUP_MANIFEST.tier1.payments).toHaveLength(14);
     expect(STAGING_CLEANUP_MANIFEST.tier2.items).toHaveLength(1);
     expect(STAGING_CLEANUP_MANIFEST.tier2.retirePlans).toHaveLength(1);
     expect(STAGING_CLEANUP_MANIFEST.tier2.destinations).toHaveLength(1);
@@ -171,12 +172,21 @@ describe('nettoyage staging — manifeste de cibles', () => {
       expect(value, table).toBeGreaterThanOrEqual(0);
     }
     expect(expected.auth_two_factors).toBe(0);
-    expect(expected.documents).toBe(15);
-    expect(expected.notifications).toBe(16);
-    expect(expected.inventory_blocks).toBe(12);
+    expect(expected.documents).toBe(24);
+    expect(expected.notifications).toBe(25);
+    expect(expected.inventory_blocks).toBe(22);
+    expect(expected.payment_webhook_events).toBe(14);
     expect(
       Object.values(STAGING_CLEANUP_MANIFEST.tier1.statuses.drafts).reduce((a, b) => a + b, 0),
-    ).toBe(7);
+    ).toBe(14);
+    expect(STAGING_CLEANUP_MANIFEST.tier1.statuses.drafts).toEqual({
+      CONVERTED: 8,
+      CANCELLED: 6,
+    });
+    expect(STAGING_CLEANUP_MANIFEST.tier1.statuses.payments).toEqual({
+      SUCCEEDED: 8,
+      CANCELLED: 6,
+    });
   });
 
   it('le script ne contient ni truncate, ni suppression de produit/location hors Tier 2', () => {
