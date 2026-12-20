@@ -57,3 +57,12 @@ Révocation globale : `DELETE FROM auth_sessions;` (tous les utilisateurs se rec
 
 Supprimer les données chez Clerk (demande de suppression de l'instance/des utilisateurs), résilier,
 mettre à jour `DPO-005` et `subprocessors-inventory.md`, supprimer `legacy_clerk_id` après la fenêtre de retour arrière.
+
+**Statut au 2026-12-20** : l'export CSV Clerk (prérequis avant résiliation, § 1.3) **n'est pas
+fait** — le dashboard Clerk n'est pas accessible depuis l'environnement d'exécution, action
+opérateur. Procédure : dashboard Clerk → Users → Export CSV (colonnes `id`, `email`, `provider`,
+`created_at`…), stockage chiffré hors dépôt (mode 600, jamais Git/chat/carte), vérification du
+nombre de comptes (3) sans afficher les adresses, suppression du fichier après la fenêtre de
+retour arrière. Les variables Clerk et `users.legacy_clerk_id` restent en place jusqu'à clôture de
+cette fenêtre (aucune suppression dans le lot du 2026-12-20). Voir
+`docs/operations/pv-prod-scheduler-env-2026-12-20.md` et la carte `t_d69ec781` (recovery).
