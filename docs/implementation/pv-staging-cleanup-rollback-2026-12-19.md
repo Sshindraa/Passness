@@ -126,9 +126,89 @@ la fixture conforme au manifeste, puis la supprime. Résultat observé :
 
 Ces comptages proviennent de la **fixture locale éphémère** ; le manifeste
 reprend les compteurs attendus issus des relevés staging du 2026-12-19 (QA
-`t_44a9b5ac` §4, PV `t_97fb403d` §5, PV `t_4ef4a12a` §3.4). **Aucun dry-run
-n'a été exécuté contre la base Neon staging dans cette carte** : il doit l'être
-par l'opérateur avant toute demande d'`--apply`, avec checkpoint vérifié.
+`t_44a9b5ac` §4, PV `t_97fb403d` §5, PV `t_4ef4a12a` §3.4).
+
+### 2.3 Dry-run réel sur Neon staging (2026-12-20, lecture seule)
+
+Exécution : `2026-12-20T10:45:32Z` → `2026-12-20T10:45:34Z`, commande
+`pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --dry-run`
+avec `PASSNESS_STAGING_CLEANUP=1`, `NODE_ENV=test` et
+`PASSNESS_STAGING_DATABASE_URL` issu de l'environnement worker staging (URL et
+secrets non affichés). Transaction `READ ONLY`, **aucune écriture**, code de
+sortie `1`.
+
+Résultat : **fail-closed** au 6e contrôle préalable (5 contrôles validés,
+`declencheurs_immutabilite_presents`, `users_cibles`, `auth_users_cibles`,
+`bookings_cibles_confirmees`, `drafts_cibles_converties`) :
+
+```text
+Contrôle préalable échoué: drafts_cibles_payment_processing (attendu 2, observé 0). Aucune écriture effectuée.
+```
+
+Écarts constatés (relevés SQL `SELECT` en lecture seule, sans écriture) :
+
+1. **Transitions scheduler du 2026-12-20** (`reconcile-payments`, tick
+   `00:15Z`) : les 2 brouillons cibles non convertis sont `CANCELLED` (et non
+   `PAYMENT_PROCESSING`) ; leurs 2 paiements sont `CANCELLED` (et non
+   `REQUIRES_PAYMENT_METHOD`), leurs tentatives `CANCELLED`, allocations et
+   blocs `RELEASED`. 2 webhooks `payment_intent.canceled` `PROCESSED`
+   (`00:16:10Z`, `00:16:15Z`) s'ajoutent aux 5 `payment_intent.succeeded` :
+   `payment_webhook_events` cibles = **7** (manifeste : 5).
+2. **Artefacts `t_667bb445` non couverts par le manifeste** (créés le
+   2026-12-19 entre `22:26:09Z` et `22:54:18Z` sur le compte synthétique
+   `delivered@resend.dev`, lieu Lyon) : 7 brouillons
+   (`0f11e768…`, `a65a4208…`, `3dc07e78…`, `3358f539…` `CANCELLED` ;
+   `3593d435…`, `ef078d87…`, `baeff89b…` `CONVERTED`), 3 réservations
+   `CONFIRMED` (`64eed13e…`, `69fde13f…`, `78406a5e…`), 7 paiements (4
+   `CANCELLED`, 3 `SUCCEEDED`), 10 blocs d'inventaire Lyon, 6 notifications
+   `delivered@resend.dev`. Les contrôles zéro associés échouent :
+   `drafts_hors_manifeste_du_compte=7`, `bookings_hors_manifeste_du_compte=3`,
+   `payments_hors_manifeste_du_compte=7`, `blocs_item_lyon_hors_manifeste=10`,
+   `notifications_sink_hors_manifeste=6`. Les autres contrôles zéro (refunds,
+   amendements, annulations, fulfilment, audit, RGPD, mouvements, maintenance)
+   sont à `0`.
+
+Compteurs relevés en lecture seule (`total` staging / `target` / `expected`
+manifeste) — tous égaux au manifeste sauf `payment_webhook_events` :
+
+| Table | total | target | expected |
+| --- | ---: | ---: | ---: |
+| users | 5 | 1 | 1 |
+| auth_users | 3 | 1 | 1 |
+| auth_accounts | 3 | 1 | 1 |
+| auth_sessions | 3 | 1 | 1 |
+| auth_two_factors | 0 | 0 | 0 |
+| booking_drafts | 24 | 7 | 7 |
+| booking_draft_lines | 22 | 7 | 7 |
+| allocations | 22 | 7 | 7 |
+| inventory_blocks | 35 | 12 | 12 |
+| bookings | 13 | 5 | 5 |
+| booking_lines | 13 | 5 | 5 |
+| booking_items | 13 | 5 | 5 |
+| payments | 21 | 7 | 7 |
+| payment_attempts | 19 | 7 | 7 |
+| payment_webhook_events | 36 | **7** | **5** |
+| outbox_events | 14 | 5 | 5 |
+| outbox_effects | 52 | 20 | 20 |
+| documents | 36 | 15 | 15 |
+| document_render_snapshots | 13 | 5 | 5 |
+| notifications | 28 | 16 | 16 |
+| notification_deliveries | 12 | 5 | 5 |
+| idempotency_records | 59 | 24 | 24 |
+| product_analytics_events | 81 | 12 | 12 |
+
+Tier 2 (non exécuté dans ce dry-run Tier 1) : `inventory_items` cible 1,
+`destinations` cible 1, `destination_translations` cible 2, plan Lyon `ACTIVE`
+1 — conformes. Les 15 clés R2 cibles (`documents.storage_key`) sont présentes
+et cohérentes avec `outbox_effects` (15 clés distinctes) ; le script s'arrête
+avant leur calcul, `r2Keys` non émis.
+
+**Décision en attente** : le manifeste n'a pas été élargi ni assoupli dans
+cette PR. Deux options à valider Hamza/Lead avant tout `--apply` : (a) étendre
+le manifeste aux artefacts `t_667bb445` et aux statuts `CANCELLED` + 2
+webhooks, avec tests éphémères adaptés ; (b) traiter ces artefacts séparément.
+Aucun `--apply` tant que le dry-run réel ne passe pas et sans checkpoint
+vérifié + validation explicite.
 
 ## 3. Documentation livrée
 
@@ -153,7 +233,10 @@ par l'opérateur avant toute demande d'`--apply`, avec checkpoint vérifié.
 ## 4. Reste à faire / limites
 
 - Exécuter le **dry-run réel** contre la base Neon staging (lecture seule),
-  vérifier que les compteurs observés égalent le manifeste.
+  vérifier que les compteurs observés égalent le manifeste. **Fait le
+  2026-12-20T10:45:32Z** : fail-closed (statuts `CANCELLED` après scheduler,
+  `payment_webhook_events` 7 vs 5, artefacts `t_667bb445` hors manifeste) —
+  détail §2.3.
 - Obtenir le **checkpoint vérifié** (branche/snapshot Neon ou dump restauré et
   contrôlé) et la **validation explicite de Hamza** avant tout `--apply`.
 - Aucun exercice de rollback staging (Web, worker, Better Auth/Clerk, Neon) ;
