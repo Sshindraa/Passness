@@ -104,6 +104,9 @@ jobs:
           - package: '@passness/staging-cron'
             label: '@passness/staging-cron'
             shard: ''
+          - package: '@passness/production-cron'
+            label: '@passness/production-cron'
+            shard: ''
 
     services:
       postgres:
