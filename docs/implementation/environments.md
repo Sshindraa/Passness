@@ -266,9 +266,13 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   [`pv-prod-recovery-2026-12-20.md`](../operations/pv-prod-recovery-2026-12-20.md).
   Procédure de reprise production (rollback Vercel, Neon PITR, export CSV Clerk) :
   [`prod-recovery-procedure.md`](../operations/prod-recovery-procedure.md). Neon PITR
-  non exercé (accès/plan à confirmer, option recommandée Neon Launch, ADR-050) ;
-  export CSV Clerk **fait** (`~/passness-dryrun/clerk-users-20261220.csv`, mode 600,
-  4 lignes = en-tête + 3 comptes, hors dépôt).
+  **documenté, non exercé** — décision Hamza du 2026-12-20 16:50 CET : `passness-production`
+  reste sur **Neon Free** (pas de passage Neon Launch, pas d'exercice PITR ; rétention limitée,
+  RPO non garanti, à réévaluer avant lancement commercial, ADR-050). Export CSV Clerk **fait le
+  2026-12-20** par l'opérateur (3 comptes, fichier hors dépôt mode 600, sha256
+  `6ee0c573bb1963c1…`, PII jamais affichée), conservé jusqu'à clôture de la fenêtre de retour
+  arrière ; variables Clerk et `users.legacy_clerk_id` toujours en place. Détail :
+  [`pv-prod-recovery-2026-12-20.md`](../operations/pv-prod-recovery-2026-12-20.md) § 8.
 - Aucune modification manuelle de la base ; migrations versionnées uniquement.
 
 ## Variables d'environnement attendues

@@ -5,17 +5,18 @@
   §4, §5), suite de `t_46fd9cb0`
   ([`pv-prod-scheduler-env-2026-12-20.md`](pv-prod-scheduler-env-2026-12-20.md)).
 - **Portée** : production uniquement — exercice de rollback Vercel Production (aller-retour même
-  SHA), procédure Neon PITR (documentée, non exercée), export CSV Clerk (checklist opérateur, non
-  fait), documentation de reprise.
+  SHA), procédure Neon PITR (documentée, non exercée), export CSV Clerk (fait par l'opérateur le
+  2026-12-20, vérifié par compteurs), documentation de reprise.
 - **Hors périmètre** : aucune écriture base (lecture seule uniquement), aucun changement DNS,
   Stripe, `main`, ni de configuration applicative ; worker Docker `passness-production-worker`
   (carte `t_cea2a889`, **bloquée** `needs_input` — non déployé au moment de l'exercice, donc
   fenêtre de rollback avant worker respectée).
 - **GO** : Hamza, chat 2026-12-20 14:07 CET (« go »), incluant l'exercice de rollback Vercel/Neon
   PITR si faisable sans risque.
-- **Statuts** : rollback Vercel **exercé et vérifié** ; Neon PITR **documenté, non exercé**
-  (accès/plan provider manquants) ; export CSV Clerk **non fait** (action opérateur, dashboard
-  inaccessible).
+- **Statuts (mis à jour le 2026-12-20 au soir, §8)** : rollback Vercel **exercé et vérifié** ;
+  Neon PITR **documenté, non exercé** — décision Hamza du 2026-12-20 16:50 CET de rester sur le
+  plan **Neon Free** (pas d'exercice PITR) ; export CSV Clerk **fait** le 2026-12-20 par
+  l'opérateur (3 comptes, fichier hors dépôt mode 600, PII jamais affichée).
 - **Aucun secret, aucune PII, aucune URL de base dans ce document.** Horodatages en UTC.
 
 ## 1. Synthèse
@@ -23,8 +24,8 @@
 | # | Volet | Statut | Preuve / suite |
 | --- | --- | --- | --- |
 | 1 | Rollback Vercel Production | **Exercé** — aller-retour entre `dpl_2tUh…` et `dpl_B1Qq…` (même SHA `9af4e3cf`), `14:29:56Z` → `14:30:16Z` (20 s) | Alias `passness.com` revérifié avant/après chaque étape ; `/api/auth/ok` **200**, `/sign-in` **200** ; `vercel rollback status passness-staging` explicite ; réglage `autoAssignCustomDomains` remis à `true` à `14:31:17Z` ; détail §2–§3 |
-| 2 | Neon PITR (`passness-production`) | **Documenté, non exercé** | Procédure exacte : [`prod-recovery-procedure.md`](prod-recovery-procedure.md) §2 ; aucun `neonctl`, aucune clé API Neon, plan/rétention non confirmés (OPS-002/OPS-003) → `needs_input`, option recommandée **Neon Launch** (ADR-050) |
-| 3 | Export CSV Clerk | **Non fait** | Checklist et commandes de vérification sans PII : [`prod-recovery-procedure.md`](prod-recovery-procedure.md) §3 ; dashboard Clerk inaccessible → `needs_input` opérateur ; attendu 3 comptes (BD : `users=3`, `auth_users=3`, `legacy_clerk_id` non nul = 3) |
+| 2 | Neon PITR (`passness-production`) | **Documenté, non exercé** — décision Hamza 2026-12-20 16:50 CET : `passness-production` reste sur **Neon Free** | Procédure exacte : [`prod-recovery-procedure.md`](prod-recovery-procedure.md) §2 ; pas de passage Neon Launch, pas d'exercice PITR, aucune clé API à fournir ; rétention Free limitée / RPO non garanti (OPS-002/OPS-003, à réévaluer avant lancement commercial, ADR-050) — voir §8.1 |
+| 3 | Export CSV Clerk | **Fait** le 2026-12-20 (opérateur, dashboard Clerk) | Fichier `~/passness-dryrun/clerk-users-20261220.csv` : mode `600`, 802 o, 4 lignes = en-tête + 3 comptes, 15 colonnes, 0 ligne irrégulière, sha256 `6ee0c573bb1963c1…` ; aucun contenu affiché ; 3 comptes = BD prod (`users=3`, `auth_users=3`, `legacy_clerk_id` non nul = 3) ; conservé jusqu'à clôture de la fenêtre de retour arrière — voir §8.2 |
 | 4 | Non-régression `passness.com` | **Vérifiée** | Après exercice : alias `passness.com → passness-staging-c6iwz0yvb-passness.vercel.app` (`dpl_2tUh…`), `/api/auth/ok` 200, `/sign-in` 200, `/api/cron/expire-holds` 401 `{"error":"Unauthorized"}` ; tick `14:30Z` 4 × `success` (0 transition, idempotent) ; `SELECT` lecture seule `14:31:56Z` conforme (`migrations=64`) |
 | 5 | Documentation | **Livrée** | `prod-recovery-procedure.md` (nouveau), ce PV, `environments.md` § Production, `auth-better-auth-cutover.md` § 6, `20b-workers-crons-stopped.md`, `live-operator-checklist.md` § 4 ; PR docs → `staging` |
 
@@ -140,6 +141,10 @@ Conforme à l'état post-tick `14:00Z` du PV scheduler ; aucune écriture de cet
 
 ## 4. Neon PITR — documenté, non exercé
 
+> **Mise à jour 2026-12-20 (soir)** : décision Hamza 16:50 CET — `passness-production` reste sur
+> **Neon Free**, pas d'exercice PITR. Voir §8.1 (le constat ci-dessous est celui de l'exercice
+> initial de l'après-midi).
+
 - **Constat** : `neonctl` absent, aucune clé API Neon ni session console dans l'environnement
   (`~/.config/neon` ne contient qu'un `anonymous_id` de 37 octets, aucune clé) ; fenêtre de
   rétention, droits et plan du projet `passness-production` non confirmés (OPS-002/OPS-003).
@@ -157,7 +162,11 @@ Conforme à l'état post-tick `14:00Z` du PV scheduler ; aucune écriture de cet
   rétention du plan Free et fournir un accès console/API pour la branche isolée.
 - Aucun exercice PITR n'a été simulé/mené tant que ces prérequis ne sont pas levés.
 
-## 5. Export CSV Clerk — non fait (action opérateur)
+## 5. Export CSV Clerk — non fait lors de l'exercice initial (action opérateur)
+
+> **Mise à jour 2026-12-20 (soir)** : export **fait** par l'opérateur, vérifié par compteurs
+> (mode 600, 4 lignes = en-tête + 3 comptes, 15 colonnes). Voir §8.2 (le constat ci-dessous est
+> celui de l'après-midi).
 
 - **Constat** : dashboard Clerk inaccessible depuis l'environnement d'exécution ; aucun export CSV
   Clerk fourni dans `~/passness-dryrun` ou un emplacement connu. Conformément à la carte, l'export
@@ -209,6 +218,69 @@ Conforme à l'état post-tick `14:00Z` du PV scheduler ; aucune écriture de cet
   `/sign-in` 200.
 - Absence `neonctl`/clé API Neon : `~/.config/neon` = `anonymous_id` seul ; aucun export CSV Clerk
   trouvé (`~/passness-dryrun` = `prod.env` mode 600 + SQL historiques).
+
+## 8. Mise à jour finale — 2026-12-20 (soir)
+
+### 8.1 Neon PITR — décision : reste sur Neon Free, pas d'exercice
+
+- **Décision Hamza (chat, 2026-12-20 16:50 CET)** : « non neon on le garde en free pour
+  l'instant » → `passness-production` **reste sur le plan Neon Free**. Statut acté : **PITR
+  documenté, non exercé — décision de rester sur le plan Free (rétention limitée) le 2026-12-20**.
+- **Conséquences** : pas de passage Neon Launch, pas d'exercice PITR, aucune clé API Neon à
+  fournir. La rétention PITR du plan Free est limitée (non mesurée : OPS-002/OPS-003 ouverts) →
+  RPO non garanti, à réévaluer avant le lancement commercial (ADR-050). La procédure
+  `prod-recovery-procedure.md` §2 reste la référence en cas d'incident ou de réouverture de
+  l'exercice.
+- **Aucun exercice PITR n'a été mené** ; aucune écriture base, aucune branche Neon créée.
+
+### 8.2 Export CSV Clerk — fait par l'opérateur, vérifié par compteurs
+
+- **Réalisation (opérateur, dashboard Clerk dans Brave)** : application Clerk « Uttily »
+  (instance `measured-seasnail-70.clerk.accounts.dev`, compte Clerk personnel ; autre compte
+  présent = Sokar/Suppernote, non utilisé) → **Users** = 3 (`1-3 of 3`) → **Settings → User
+  exports → Export users → Download**. Fichier déposé hors dépôt :
+  `~/passness-dryrun/clerk-users-20261220.csv` (mtime 2026-12-20 17:23 local).
+- **Format** : 15 colonnes (`id`, `first_name`, `last_name`, `username`,
+  `primary_email_address`, `primary_phone_number`, `verified_email_addresses`,
+  `unverified_email_addresses`, `verified_phone_numbers`, `unverified_phone_numbers`,
+  `totp_secret`, `password_digest`, `password_hasher`, `created_at`, `backup_codes`). Contient
+  des secrets de compte et des PII — aucune valeur n'a été affichée ni consignée (seuls les noms
+  de colonnes et des compteurs figurent dans ce PV).
+- **Vérifications agent (compteurs uniquement, 2026-12-20T16:26Z)** :
+
+  | Contrôle | Résultat |
+  | --- | --- |
+  | Existence / propriétaire | fichier présent, `hamza:staff` |
+  | Mode | **`600`** (`-rw-------`) ; répertoire parent `~/passness-dryrun` en `755` (observation) |
+  | Taille | **802 o** |
+  | Lignes | **4** = en-tête + **3 comptes** |
+  | Colonnes | **15** ; 3 lignes de données, **0** ligne irrégulière (`awk -F,`) |
+  | Empreinte | sha256 `6ee0c573bb1963c1…` |
+  | Rapprochement | 3 comptes = BD prod `users=3`, `auth_users=3`, `legacy_clerk_id` non nul = 3 (`SELECT` 2026-12-20T14:31:56Z) |
+
+- **Écarts / recommandations (sans blocage)** : le fichier n'est **pas chiffré au repos** (mode 600
+  seul) et le répertoire parent est en `755` — recommandé avant tout stockage prolongé :
+  `chmod 700 ~/passness-dryrun` ou chiffrement age/gpg puis retrait du clair. Aucune modification
+  des fichiers de l'opérateur par l'agent. La source est une instance Clerk de **dev**
+  (`measured-seasnail-70.clerk.accounts.dev`) : si l'instance Clerk de production diffère, refaire
+  l'export depuis l'instance de production avant la résiliation (rapprochement 3 comptes
+  identique à la base prod à confirmer à ce moment-là).
+- **Conservation** : fichier conservé jusqu'à la clôture de la fenêtre de retour arrière (décision
+  Hamza), puis suppression ; ensuite seulement : demande de suppression/résiliation Clerk,
+  `DPO-005`/`subprocessors-inventory.md`, suppression de `legacy_clerk_id` (runbook cutover §6).
+  **Variables Clerk et `users.legacy_clerk_id` toujours en place** — aucune suppression dans le lot.
+- **Non-régression `passness.com` (contrôle en lecture seule, 2026-12-20T16:26:57Z)** :
+  `/api/auth/ok` **200**, `/sign-in` **200**, `/api/cron/expire-holds` **401**.
+
+### 8.3 Documentation mise à jour par cette passe
+
+| Fichier | Mise à jour |
+| --- | --- |
+| `docs/operations/prod-recovery-procedure.md` | Statuts, tableau de décision, §2 (décision Neon Free, prérequis si réouverture), §3 (format réel 15 colonnes, stockage, vérifications, statut export fait) |
+| `docs/operations/pv-prod-recovery-2026-12-20.md` | Statuts, tableau §1, notes §4/§5, ajout §8 (décisions et preuves du soir) |
+| `docs/implementation/environments.md` | § Production : Neon PITR non exercé (décision Neon Free), export CSV Clerk fait le 2026-12-20 |
+| `docs/runbooks/auth-better-auth-cutover.md` | § 6 : statut export CSV Clerk « fait », conservation jusqu'à clôture de la fenêtre, variables Clerk/`legacy_clerk_id` conservées |
+| `docs/operations/live-operator-checklist.md` | § Séquence item 4 : statut Neon PITR (décision Neon Free) et export CSV Clerk (fait) |
 
 **Aucune valeur de secret, adresse e-mail utilisateur, URL de base ou identifiant utilisateur n'a
 été affichée ou consignée dans ce document.**
