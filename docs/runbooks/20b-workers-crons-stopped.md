@@ -85,6 +85,10 @@ fichier mode 600 supprimé ensuite). Recouper le tick avec
 `cron_process_refunds` `outcome: success`) et un `SELECT` en base prod
 (compteurs uniquement).
 
+Reprise production (rollback Vercel, Neon PITR, export CSV Clerk) :
+[`prod-recovery-procedure.md`](../operations/prod-recovery-procedure.md) ; preuves du
+dernier exercice : [`pv-prod-recovery-2026-12-20.md`](../operations/pv-prod-recovery-2026-12-20.md).
+
 ### Worker production (`passness-production-worker`, sokar)
 
 Cible : conteneur Docker `passness-production-worker` sur `sokar`, **en service depuis

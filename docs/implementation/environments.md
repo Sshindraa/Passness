@@ -257,9 +257,15 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   tant que `FIN-002` et les verrous ADR-010 ne sont pas levés.
 - Rollback Vercel : cible = déploiement Production immédiatement précédent
   (`dpl_B1Qq…`), limite plan Hobby (un seul déploiement en arrière ; `dpl_H2ZF1…`
-  n'est plus atteignable par ce mécanisme). **Non exercé** au 2026-12-20 ;
-  exercice et procédures Neon PITR / export CSV Clerk suivis par la carte
-  `t_d69ec781` (PV `pv-prod-recovery-2026-12-20.md`).
+  n'est plus atteignable par ce mécanisme). **Exercé le 2026-12-20**
+  (`14:29:56Z` → `14:30:16Z`, aller-retour entre `dpl_2tUh…` et `dpl_B1Qq…`, même
+  SHA `9af4e3cf`, alias `passness.com` et HTTP 200 vérifiés, `autoAssignCustomDomains`
+  remis à `true`) — preuves dans
+  [`pv-prod-recovery-2026-12-20.md`](../operations/pv-prod-recovery-2026-12-20.md).
+  Procédure de reprise production (rollback Vercel, Neon PITR, export CSV Clerk) :
+  [`prod-recovery-procedure.md`](../operations/prod-recovery-procedure.md). Neon PITR
+  non exercé (accès/plan à confirmer, option recommandée Neon Launch, ADR-050) ;
+  export CSV Clerk non fait (action opérateur).
 - Aucune modification manuelle de la base ; migrations versionnées uniquement.
 
 ## Variables d'environnement attendues
