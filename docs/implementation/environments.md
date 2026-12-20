@@ -215,7 +215,10 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   `DATABASE_URL` (pooler), migrations via `DATABASE_DIRECT_URL` (direct).
 - Documents : bucket Cloudflare R2 privé `passness-production-documents`,
   juridiction `eu` (`location EEUR`, créé `2026-12-20T13:40:14Z`), configuré par
-  `R2_BUCKET_NAME` en Production. Photos produit : `R2_PHOTOS_BUCKET_NAME`.
+  `R2_BUCKET_NAME` en Production ; **3 objets (653 238 o)** déposés par le premier cycle
+  du worker le `2026-12-20` à `15:22:30.648Z–15:22:31.671Z` (`ListObjectsV2`) — preuve :
+  [`pv-prod-worker-2026-12-20.md`](../operations/pv-prod-worker-2026-12-20.md).
+  Photos produit : `R2_PHOTOS_BUCKET_NAME`.
 - Scheduler : Worker Cloudflare `passness-production-cron`
   (`apps/production-cron`), trigger `*/15 * * * *`, cible `https://passness.com`,
   `CRON_SECRET` aligné sur l'environnement Vercel Production (roté le
@@ -224,13 +227,23 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   du premier tick `*/15` réel (`2026-12-20T14:00:23Z`, `outcome: ok`, 4 × 200,
   transitions vérifiées en base) :
   [`pv-prod-scheduler-env-2026-12-20.md`](../operations/pv-prod-scheduler-env-2026-12-20.md).
-- Worker : cible conteneur Docker `passness-production-worker` sur `sokar`
-  (image `passness-worker:prod-9af4e3cf` issue de `main@9af4e3cf`, 11 clés dans
-  `.env.worker` mode 600, `WORKER_INTERVAL_MS=900000`, recréation obligatoire
-  après changement d'env) — déploiement et preuve suivis par la carte
-  `t_cea2a889` et son PV `pv-prod-worker-2026-12-20.md`. L'environnement du
-  worker (distinct des variables Web Vercel) doit inclure `PUBLIC_APP_URL` et
-  `SUPPORT_EMAIL` : sinon les emails transactionnels échouent en
+- Worker : conteneur Docker `passness-production-worker` **en service sur `sokar`**
+  depuis le `2026-12-20T15:22:27Z` — image `passness-worker:prod-9af4e3cf`
+  (`sha256:c919f349…2aa15`, `Dockerfile.worker --target production`, `main@9af4e3cf`),
+  durci (UID 1001, read-only, cap-drop ALL, no-new-privileges, 512 Mo, 1 CPU, init,
+  logs json-file 10m×3), 11 clés dans
+  `/home/deploy/passness-production-worker/.env.worker` (mode 600 `deploy:deploy`,
+  parité fichier ↔ processus vérifiée 11/11 par empreinte `4a8801bc413b30f3`),
+  `WORKER_INTERVAL_MS=900000`, `NODE_ENV=production` (image). Premier cycle prouvé
+  (`15:22:28Z–15:22:32Z`) : `BOOKING_CONFIRMED` traité, 3 documents PDF (`documents` 3,
+  653 238 o) déposés dans `passness-production-documents`, `SEND_EMAIL` →
+  `EMAIL_SEND_FAILED` attendu vers l'adresse de test non routable `@example.com`
+  (`notification_deliveries` 1 `FAILED`, `outbox_events` `FAILED` `attempt_count=2`,
+  aucune `notification`, aucun e-mail client réel). Recréation obligatoire après
+  changement d'env ; contrôles root uniquement (`deploy` n'a pas le socket Docker).
+  Preuve : [`pv-prod-worker-2026-12-20.md`](../operations/pv-prod-worker-2026-12-20.md).
+  L'environnement du worker (distinct des variables Web Vercel) doit inclure
+  `PUBLIC_APP_URL` et `SUPPORT_EMAIL` : sinon les emails transactionnels échouent en
   `NODE_ENV=production` (`getEmailBrandConfig()`, puis `FAILED` /
   `MAX_RETRIES_EXCEEDED`). Le worker staging reste `passness-worker-staging`
   (voir § Staging).
