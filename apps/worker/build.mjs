@@ -53,6 +53,6 @@ await build({
   mainFields: ['module', 'main'],
   outdir: distDirectory,
   sourcemap: true,
-  external: ['postgres', 'drizzle-orm', 'stripe', '@aws-sdk/client-s3', 'resend'],
+  external: ['postgres', 'drizzle-orm', 'stripe', '@aws-sdk/client-s3', 'resend', '@sentry/node'],
   logLevel: 'info',
 });

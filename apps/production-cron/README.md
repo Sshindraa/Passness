@@ -19,6 +19,15 @@ Il doit être identique à `CRON_SECRET` du projet Vercel `passness-staging`
 (environnement Production), appliqué via un déploiement Vercel postérieur à la
 rotation. Le Worker n'utilise aucune clé Stripe, Clerk, Neon, R2 ou Resend.
 
+Observabilité optionnelle (fail-open, inactif si absent) : le secret
+`HEARTBEAT_URL` (heartbeat Better Stack) reçoit un POST après un tick où les
+quatre routes ont répondu 2xx uniquement ; si au moins une route échoue, aucun
+ping n'est émis. L'URL et son jeton ne sont jamais journalisés.
+
+```bash
+pnpm dlx wrangler secret put HEARTBEAT_URL --config apps/production-cron/wrangler.toml
+```
+
 Contrôles : `GET /health` répond `ok` ; le trigger `*/15 * * * *` produit
 quatre événements `passness_production_cron_result` (`status: 200`,
-`ok: true`).
+`ok: true`) et, si `HEARTBEAT_URL` est configuré, un ping de liveness.
