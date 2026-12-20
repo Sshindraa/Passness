@@ -1,9 +1,10 @@
 # ADR-029 — Split des frais marketplace 13/7
 
-**Statut :** implémentation technique autorisée par le produit ; un sign-off
-Finance/Juridique est déclaré dans les packs du 2026-09-04, mais sa
-réconciliation avec le registre canonique et la preuve opérationnelle reste
-requise avant activation LIVE (`FIN-002 = BLOCKED`).
+**Statut :** acceptée pour le pilote — implémentation technique autorisée par le produit ;
+sign-off Finance/Juridique enregistré le 2026-09-04 (`finance-decision-pack.md`, `FIN-002`),
+réconcilié dans les sources canoniques le 2026-12-20 (`FIN-002 = APPROVED`).
+L'activation LIVE reste subordonnée aux prérequis opérationnels `OPS-004` /
+`PARTNER-002` et au GO explicite du porteur produit.
 
 **Date :** 2026-08-29
 
@@ -41,20 +42,24 @@ règle inconnues et refunds split non spécifiés échouent fermés. Les refunds
 legacy conservent leur comportement existant.
 
 Les amendements split utilisent `FINAL_STATE_DELTA_PER_COMPONENT` sous la règle
-historique du booking. La politique proposée pour convertir un delta négatif en
-obligations de remboursement est décrite dans [ADR-030](ADR-030-split-refund-policy.md).
-Un delta négatif n'est pas converti en refund tant que cette politique n'est
-pas signée par Finance/Juridique.
+historique du booking. La politique de remboursement par delta est décrite dans
+[ADR-030](ADR-030-split-refund-policy.md) et a été approuvée par Finance/Juridique
+le 2026-09-04 (`LEGAL-005`, `FIN-006`). L'exécution reste limitée par la capacité
+provider : remboursements 100 % exécutés automatiquement, partiels routés en
+instruction manuelle auditée.
 
 ### CURRENT_SPLIT_FEE_REFUND_BEHAVIOR
 
 Le provider actuel ne reçoit que le montant global du paiement et les flags
 agrégés `reverse_transfer` / `refund_application_fee`. Il ne permet donc pas
 de décider séparément du remboursement du prix marchand, des 13 % loueur et
-des 7 % client. Les chemins d'annulation, d'amendement en baisse et de
-compensation tardive sont bloqués avant toute création ou soumission de
-refund split. Les refunds legacy continuent à utiliser leur comportement
-historique, avec leurs flags persistés.
+des 7 % client. Conformément à ADR-030 : les annulations intégrales (100 %)
+sont exécutées sur le provider avec `reverse_transfer` et
+`refund_application_fee` ; les annulations partielles et les refunds split non
+supportés par la capacité provider basculent en instruction manuelle auditée
+(`FAILED_REQUIRES_MANUAL_ACTION`, sous 5 jours ouvrés — `FIN-006`). Les refunds
+legacy continuent à utiliser leur comportement historique, avec leurs flags
+persistés.
 
 Le registre serveur est la seule autorité des taux et de la version. Ni le
 navigateur ni une variable d'environnement ne peuvent les fournir.
@@ -66,7 +71,12 @@ all-in. Le checkout détaille la location, les frais de service et le total.
 Les vues Pro affichent le prix de location, le frais plateforme loueur et le
 net de location ; un net de location n'est pas présenté comme un payout Stripe.
 
-Le choix produit 13/7 est enregistré, mais ne constitue pas à lui seul une
-validation comptable, fiscale, juridique ou de settlement. `FIN-002` reste
-`BLOCKED` jusqu'à la décision externe sur base, date d'effet, fiscalité,
-remboursements et responsabilités.
+Le choix produit 13/7 est enregistré. Le sign-off Finance/Juridique du 2026-09-04
+(`finance-decision-pack.md`, `FIN-002`) couvre la base, les taux, l'arrondi, la
+date d'effet (date du sign-off pilote) et le renvoi à ADR-030 pour les
+remboursements ; la fiscalité (`FIN-003`) et le settlement (`FIN-001`) sont
+approuvés séparément. `FIN-002` est `APPROVED` depuis la réconciliation
+documentaire du 2026-12-20. L'activation LIVE reste subordonnée à `OPS-004`
+(credentials et webhooks Stripe LIVE, `pnpm readiness:live`), `PARTNER-002`
+(compte connecté loueur LIVE) et au GO explicite du porteur produit
+(`PRODUCT-001`).

@@ -12,8 +12,9 @@ Obtenir un dépôt cohérent, maintenable et prêt pour un pilote contrôlé, sa
 supprimer de preuve utile ni contourner les décisions Finance, Juridique ou DPO.
 
 Le dépôt contient actuellement une implémentation technique cohérente du split
-marketplace `13 % loueur / 7 % client`. Cela ne signifie pas que le modèle est
-validé pour la production : `FIN-002` reste bloqué.
+marketplace `13 % loueur / 7 % client`, approuvée par le sign-off Finance/Juridique
+du 2026-09-04 (`FIN-002 = APPROVED`, réconcilié le 2026-12-20). L'activation LIVE
+reste soumise aux prérequis opérationnels et au GO produit.
 
 Cette roadmap est organisée en trois axes parallèles :
 
@@ -215,11 +216,12 @@ Les mêmes décisions n'ont pas le même effet selon le pilote visé :
 
 ### 4. Split hardening — P0 / `SPLIT-HARDENING`
 
-- Tant que `FIN-002`, `LEGAL-005` et les décisions associées ne sont pas signés,
-  conserver le fail-closed sur les refunds split.
+- `FIN-002` et `LEGAL-005` sont approuvés (2026-09-04, réconciliés le
+  2026-12-20) ; conserver le fail-closed sur les refunds split non supportés
+  par la capacité provider (partiels routés en instruction manuelle auditée).
 - La proposition actuelle est versionnée dans
-  [`ADR-030`](../decisions/ADR-030-split-refund-policy.md), mais son statut
-  reste `Proposed` jusqu'au sign-off Finance/Juridique.
+  [`ADR-030`](../decisions/ADR-030-split-refund-policy.md), approuvée le 2026-09-04
+  et réconciliée le 2026-12-20.
 - Après approbation, versionner la politique de refund total, partiel,
   annulation, supplément, compensation tardive, rejeu et panne provider.
 - Vérifier les invariants base, frais client, frais loueur, application fee, net
@@ -292,7 +294,8 @@ documentation et les tests :
    propre immédiatement.
 2. Réaligner l'installation avec le lockfile et rendre `check:fast` vert.
 3. Lancer les décisions humaines du plan pilote en parallèle.
-4. Après arbitrage `FIN-002`/`LEGAL-005`, implémenter la politique de refunds split.
+4. Politique de refunds split encadrée par ADR-030 (approuvée le 2026-09-04,
+   réconciliée le 2026-12-20) : 100 % automatique, partiels en instruction manuelle.
 5. Publier et référencer les textes légaux réellement acceptés.
 6. Exécuter les validations complètes et le smoke test staging.
 7. Faire uniquement le nettoyage différentiel prouvé.

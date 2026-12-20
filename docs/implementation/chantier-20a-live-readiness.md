@@ -19,18 +19,23 @@ La source unique des variables est
 
 Les frais marketplace ne sont pas une variable de readiness : la règle serveur
 fermée `split-13-7-v1` est définie dans `packages/core/src/marketplace-fees`.
-Son activation LIVE reste conditionnée au sign-off externe `FIN-002`.
+`FIN-002` est approuvé (sign-off 2026-09-04, réconcilié le 2026-12-20) ;
+l'activation LIVE reste encadrée par les prérequis opérationnels `OPS-004` /
+`PARTNER-002` et le GO produit.
 
 ## Variables REQUIRED_LIVE
 
+Source unique : `packages/core/src/live-readiness/live-config.ts` (23 variables
+requises, 5 optionnelles). Liste alignée au 2026-12-20 :
+
 - Stripe : `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`,
-  `STRIPE_ENVIRONMENT`, `PAYMENTS_LIVE_ENABLED`, les deux secrets webhook,
-  `STRIPE_WEBHOOK_IP_ALLOWLIST`, `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED`.
+  `STRIPE_ENVIRONMENT`, `PAYMENTS_LIVE_ENABLED`, `STRIPE_PLATFORM_WEBHOOK_SECRET`,
+  `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_IP_ALLOWLIST`,
+  `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED`.
 - Base : `DATABASE_URL` distant PostgreSQL (jamais localhost en LIVE).
-- Auth : `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`,
-  `INVITATION_SECRET`.
+- Auth : `BETTER_AUTH_SECRET`, `TURNSTILE_SECRET_KEY`, `INVITATION_SECRET`.
 - Sécurité : `CRON_SECRET`, `PUBLIC_SEARCH_CURSOR_SECRET`.
-- Application : `PUBLIC_APP_URL` HTTPS public.
+- Application : `PUBLIC_APP_URL` HTTPS public, `SUPPORT_EMAIL`.
 - R2 : `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
   `R2_BUCKET_NAME`.
 - Email : `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
@@ -63,9 +68,9 @@ optionnelles restent dans `OPTIONAL_VARIABLES`.
 Le contrôle ne contourne aucun gate existant : activation pays/Connect,
 activation Stripe LIVE, publication publique, authentification des routes
 internes et configuration de production restent nécessaires. L'analytics
-`PRODUCT_ANALYTICS_ENVIRONMENT=PRODUCTION` reste verrouillé jusqu'au sign-off
-privacy APPROVED du Chantier 20-C ; le readiness report le marque en échec et
-le runtime existant le résout en `DISABLED`.
+`PRODUCT_ANALYTICS_ENVIRONMENT=PRODUCTION` reste verrouillé (DPO-006 : OFF pour
+tout le pilote) ; le readiness report le marque en échec et le runtime existant
+le résout en `DISABLED`.
 
 ## Actions manuelles hors code
 

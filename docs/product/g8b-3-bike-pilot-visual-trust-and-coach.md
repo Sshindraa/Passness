@@ -126,12 +126,14 @@ exclusivité** au loueur. PRODUCT DECISION : le modèle marketplace courant est
 arrondis avec `HALF_UP_PER_COMPONENT`. L'application fee Stripe porte la somme
 des deux composants ; le total client inclut le seul frais de service client.
 
-La décision produit ne vaut pas sign-off Finance/Juridique : la TVA, la
-facturation, la qualification comptable, les frais Stripe et le traitement
-contractuel des remboursements restent bloqués comme décrit dans
-`docs/product/lot5-finance-legal-validation.md`. Aucune valeur de démonstration
-ou de staging ne peut devenir une valeur LIVE implicite ; `FIN-002` reste
-`BLOCKED` avant activation LIVE.
+La décision produit ne vaut pas sign-off Finance/Juridique à elle seule : la
+TVA, la facturation, la qualification comptable, les frais Stripe et le
+traitement contractuel des remboursements ont été approuvés par le sign-off du
+2026-09-04 (`FIN-002` réconcilié le 2026-12-20, voir
+`docs/operations/signoff/finance-decision-pack.md`). Aucune valeur de
+démonstration ou de staging ne peut devenir une valeur LIVE implicite ;
+l'activation LIVE reste soumise aux prérequis opérationnels `OPS-004` /
+`PARTNER-002` et au GO produit.
 
 ### 1.5 État réel et critères de passage au Go Pilote
 

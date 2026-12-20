@@ -2,8 +2,8 @@
 
 **Référence de version :** document vivant ; vérifier le commit courant du dépôt
 avant utilisation. Les anciennes baselines `origin/main = ...` sont historiques.
-**Dernière revue de cohérence :** 2026-09-10
-**Statut :** Arbitrages et sign-offs humains DPO, Juridique et Finance formellement actés le 2026-09-04. Les 31 blockers initiaux sont levés ou résolus ; le pilote reste `NO_GO` tant que les données partenaire, l'observabilité, la réconciliation documentaire et la configuration LIVE ne sont pas prouvées.
+**Dernière revue de cohérence :** 2026-12-20
+**Statut :** Arbitrages et sign-offs humains DPO, Juridique et Finance formellement actés le 2026-09-04 ; réconciliation documentaire effectuée le 2026-12-20 (`FIN-002 = APPROVED`). Les 31 blockers initiaux sont levés ou résolus ; le pilote reste `NO_GO` tant que les données partenaire, l'observabilité, la configuration Stripe LIVE, le recovery provider et le go produit ne sont pas prouvés.
 
 ## Blockers pilote
 
@@ -45,8 +45,8 @@ avant utilisation. Les anciennes baselines `origin/main = ...` sont historiques.
 
 | Gate | État | Référence | Blocking pilot |
 | --- | --- | --- | --- |
-| Capture centralisée des exceptions et alerting | `TO_CONFIGURE` | [`live-operator-checklist.md`](live-operator-checklist.md) ; logs JSON et métriques existent, mais aucun sink/alerting centralisé n'est prouvé. | Oui |
-| Réconciliation des sources de décision | `TO_RECONCILE` | Divergence entre les sign-offs du 2026-09-04, `decision-registry.md`, `ADR-029` et `AGENTS.md` autour de `FIN-002`. | Oui |
+| Capture centralisée des exceptions et alerting | `TO_CONFIGURE` | [`live-operator-checklist.md`](live-operator-checklist.md), [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) ; logs JSON et métriques existent, aucun sink/alerting centralisé n'est configuré ni prouvé. | Oui |
+| Réconciliation des sources de décision | `RECONCILED` (2026-12-20) | `FIN-002 = APPROVED` aligné dans `decision-registry.md`, `ADR-029`, `ADR-030`, `marketplace-fees-current-state.md`, `finance-decision-pack.md` et `pilot-readiness.md` ; `AGENTS.md` : mise à jour d'une ligne en attente d'approbation du fichier protégé. | Non |
 
 ## État des cases préparatoires de pilot-readiness
 
