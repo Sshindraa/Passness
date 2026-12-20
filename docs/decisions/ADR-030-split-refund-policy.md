@@ -1,8 +1,10 @@
 # ADR-030 — Politique proposée de remboursement split
 
-**Statut :** Proposed — proposition produit formalisée le 2026-08-30 ;
-validation Finance/Juridique requise avant toute activation (`FIN-002 =
-BLOCKED`).
+**Statut :** politique produit acceptée — sign-off Finance/Juridique enregistré
+le 2026-09-04 (`LEGAL-005`, `FIN-002`, `FIN-006`), réconcilié le 2026-12-20.
+L'exécution provider reste limitée par sa capacité (100 % automatique, partiels
+en instruction manuelle) ; l'activation LIVE dépend de `OPS-004` / `PARTNER-002`
+et du GO produit.
 
 **Date :** 2026-08-30
 
@@ -167,26 +169,35 @@ contrepartie un flux provider et une projection financière capables de
 représenter la répartition client/loueur/Passness, ainsi qu'un suivi séparé des
 frais Stripe supportés par Passness.
 
-La présence de cette ADR ne vaut pas approbation Finance/Juridique et ne débloque
-pas l'exécution LIVE. Le code actuel doit continuer à échouer fermé sur les
-refunds split jusqu'à clôture de `FIN-002`, `FIN-005`, `FIN-006`, `LEGAL-004`,
-`LEGAL-005` et des validations associées du plan pilote.
+La présence de cette ADR ne vaut pas, à elle seule, approbation Finance/Juridique :
+celle-ci est enregistrée dans les packs signoff du 2026-09-04 et réconciliée le
+2026-12-20. L'exécution LIVE reste subordonnée à `OPS-004` / `PARTNER-002` et au
+GO produit. Le code conserve le comportement fail-closed pour les refunds split
+non supportés par la capacité provider (partiels routés en instruction manuelle
+auditée).
 
-## Conditions pour passer à `Accepted`
+## Conditions de passage à `Accepted` — état au 2026-12-20
 
-Avant toute activation, il faut obtenir :
+1. Validation Finance de la base, des composants, des remboursements et du
+   settlement : **faite** le 2026-09-04 (`FIN-001`, `FIN-002`, `FIN-003`,
+   `FIN-006`).
+2. Validation Juridique des annulations, amendements, messages et délais :
+   **faite** le 2026-09-04 (`LEGAL-004`, `LEGAL-005`, `LEGAL-006`, `FIN-006`).
+3. Contrat provider pour les remboursements partiels et la reprise par
+   composant : **non disponible** — les partiels restent routés en instruction
+   manuelle auditée (`FAILED_REQUIRES_MANUAL_ACTION`), les remboursements 100 %
+   sont exécutés via `reverse_transfer` + `refund_application_fee`.
+4. Tests du calcul par composant, des snapshots, des webhooks et de
+   l'idempotence : **livrés** (voir
+   [`marketplace-fees-current-state.md`](../operations/marketplace-fees-current-state.md)).
+5. Preuve de staging puis readiness LIVE distincte : **en attente** de
+   `OPS-004` / `PARTNER-002` et du GO produit.
 
-1. la validation Finance de la base, des composants, des frais Stripe, du
-   settlement et de la comptabilisation ;
-2. la validation Juridique des annulations, amendements, messages, délais et
-   règlements hors plateforme ;
-3. un contrat provider validé pour les remboursements partiels, la reprise du
-   transfert et la restitution de l'application fee ;
-4. des tests unitaires, PostgreSQL, webhook, idempotence et réconciliation
-   couvrant plusieurs amendements et plusieurs origines de paiement ;
-5. une preuve de staging puis une readiness LIVE distincte.
+## Plan d'implémentation (conservé pour mémoire)
 
-## Plan d'implémentation après approbation
+Le calcul par composant et le routage manuel des partiels sont livrés ; le flux
+provider composant par composant décrit ci-dessous reste hors périmètre tant que
+la capacité provider ne le permet pas :
 
 1. Versionner la politique approuvée et son identifiant de règle.
 2. Construire les états effectifs avant/après depuis les snapshots append-only.

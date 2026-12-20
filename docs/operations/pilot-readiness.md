@@ -4,9 +4,10 @@
 **Branche de référence :** `staging` (vérifiée au checkout courant)
 **Référence de version :** document vivant ; vérifier le commit courant du dépôt
 avant utilisation. Les anciennes baselines `origin/main = ...` sont historiques.
-**Dernière revue de cohérence :** 2026-09-10
+**Dernière revue de cohérence :** 2026-12-20
 **Date d'établissement :** 2026-08-28
 **Mise à jour 21-P0 :** 2026-09-10
+**Mise à jour 2026-12-20 :** état réel de production (Better Auth, scheduler, worker, rollback Vercel, Neon Free/PITR, export CSV Clerk), réconciliation documentaire `FIN-002`, dossiers observabilité et Stripe LIVE.
 
 ## Statut de ce document
 
@@ -33,32 +34,55 @@ jamais une validation.
 | `BLOCKED` | Capacité absente ou incohérence majeure : un chantier de construction ou une décision préalable est requis avant toute évaluation. |
 | `NOT_APPLICABLE` | Hors périmètre du premier pilote, sans risque résiduel identifié à ce stade. |
 
-## Résumé de clôture — snapshot du 2026-09-10
+## Résumé de clôture — snapshot du 2026-12-20
 
 Les packs juridique, finance et DPO ainsi que le `pilot-unblock-plan.md`
-enregistrent des arbitrages humains formellement actés le 2026-09-04. Cette
-évolution est prise en compte ici. Elle ne constitue toutefois pas, à elle
-seule, une preuve de configuration LIVE et elle n'est pas encore répercutée de
-façon cohérente dans le registre canonique et les ADR financières.
+enregistrent des arbitrages humains formellement actés le 2026-09-04 (commit
+`d30f6f5`, auteur `Sshindraa <hamza.akkif@outlook.fr>`). La **réconciliation
+documentaire du 2026-12-20** aligne `decision-registry.md`, `ADR-029`,
+`ADR-030`, `marketplace-fees-current-state.md`, `finance-decision-pack.md` et ce
+document : `FIN-002 = APPROVED` pour le périmètre pilote. `AGENTS.md` conserve
+une ligne historique à mettre à jour (fichier protégé, approbation humaine
+requise). Cette réconciliation ne vaut ni preuve de configuration LIVE, ni GO
+produit.
+
+**État réel de production au 2026-12-20** — preuves :
+[`pv-cutover-prod-pr94-2026-12-20.md`](pv-cutover-prod-pr94-2026-12-20.md),
+[`pv-prod-scheduler-env-2026-12-20.md`](pv-prod-scheduler-env-2026-12-20.md),
+[`pv-prod-worker-2026-12-20.md`](pv-prod-worker-2026-12-20.md),
+[`pv-prod-recovery-2026-12-20.md`](pv-prod-recovery-2026-12-20.md).
+
+| Élément | État vérifié au 2026-12-20 | Preuve |
+| --- | --- | --- |
+| Cutover Better Auth | **Fait** — PR #94 fusionnée (`9af4e3cf`, `12:49:15Z`), CI 17/17, prod `dpl_2tUh…` READY alias `passness.com`, `/api/auth/ok` 200, 3/3 comptes Clerk migrés, Clerk retiré de l'application (variables et `legacy_clerk_id` conservés pour la fenêtre de retour arrière) | PV cutover §3–§5 |
+| Scheduler production | **Actif** — Worker Cloudflare `passness-production-cron`, `*/15`, tick réel `14:00:23Z` : 4 × `200` / `success`, non-régression `14:30Z` | PV scheduler §4–§6 |
+| Worker production | **Actif** — conteneur Docker `passness-production-worker` sur `sokar` depuis `15:22:27Z` (image `passness-worker:prod-9af4e3cf`, 11 clés `.env.worker` mode 600, parité 11/11) ; 1er cycle `15:22:28–32Z` : 3 PDF dans R2 `passness-production-documents`, e-mail test `@example.com` → `EMAIL_SEND_FAILED` attendu | PV worker §1–§4 |
+| Rollback Vercel | **Exercé** — aller-retour même SHA `9af4e3cf` en 20 s (`14:29:56Z`→`14:30:16Z`), alias et `/api/auth/ok` revérifiés, `autoAssignCustomDomains` remis à `true` ; limite plan Hobby : 1 seul déploiement en arrière | PV recovery §2 |
+| Base Neon production | **Reste plan Free** — PITR **documenté, non exercé** (ni `neonctl`, ni clé/console, plan et rétention non confirmés) ; sauvegardes provider et RPO/RTO non prouvés | PV recovery §4 ; [`prod-recovery-procedure.md`](prod-recovery-procedure.md) ; ADR-050 recommande Neon Launch avant lancement commercial |
+| Export CSV Clerk | **Fait** — `~/passness-dryrun/clerk-users-20261220.csv`, mode 600, 802 o, 4 lignes (en-tête + 3 comptes), hors dépôt ; aucune adresse ni PII consignée | Contrôle Lead 2026-12-20 |
+| Stripe production | **TEST uniquement** — `STRIPE_ENVIRONMENT=TEST`, `PAYMENTS_LIVE_ENABLED=false` (`sensitive`, réécrits `13:40:26–27Z`) ; `STRIPE_WEBHOOK_IP_ALLOWLIST` et `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED` absentes ; aucun compte connecté LIVE ; dossier : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md) | PV scheduler §2/§4.2 ; preflight PR #94 §2.1 |
+| Observabilité | **Non configurée** — logs JSON fermés, `/internal/health`, logs Vercel 1 h (Hobby), logs Docker locaux, logs Cloudflare temps réel ; aucun sink central d'exceptions, aucune alerte, aucune rétention longue ; dossier : [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) | Constat 2026-12-20 |
 
 | Gate | État courant | Preuve / limite | Bloque le pilote |
 | --- | --- | --- | --- |
-| Décisions humaines du 2026-09-04 | `APPROVED` / `ARBITRATED` **rapporté** | [`pilot-unblock-plan.md`](pilot-unblock-plan.md) et les trois packs signoff ; les éléments de preuve externes restent à conserver dans le dossier autorisé. | Oui tant que la réconciliation documentaire n'est pas terminée |
-| Périmètre tarifaire horaire | `TECHNICALLY_VERIFIED` | [`ADR-043`](../decisions/ADR-043-first-pilot-pricing-scope.md) et politique serveur appliquée à la recherche, au détail et au hold. | Non |
-| Données réelles du partenaire | `BLOCKED` | [`pilot-partner-readiness.md`](pilot-partner-readiness.md) reste `NOT_PROVIDED`. | Oui |
-| Connected Account, secrets et webhooks LIVE | `BLOCKED` | Procédure documentée, aucune configuration réelle prouvée dans le dépôt. | Oui |
-| Capture centralisée des exceptions et alerting | `BLOCKED` | Logs JSON et métriques existent ; aucun sink/alerting centralisé n'est configuré ou prouvé. | Oui |
-| Réconciliation des sources de décision | `BLOCKED` | `decision-registry.md`, `ADR-029` et `AGENTS.md` conservent encore `FIN-002` bloqué alors que les packs du 2026-09-04 le déclarent approuvé. | Oui |
+| Décisions humaines du 2026-09-04 | `APPROVED` | Packs signoff + [`pilot-unblock-plan.md`](pilot-unblock-plan.md) ; réconcilié le 2026-12-20 (`FIN-002 = APPROVED` dans `decision-registry.md`, `ADR-029`, `ADR-030`, `marketplace-fees-current-state.md`, `finance-decision-pack.md` ; ligne `AGENTS.md` en attente d'approbation du fichier protégé) | Non |
+| Périmètre tarifaire horaire | `TECHNICALLY_VERIFIED` | [`ADR-043`](../decisions/ADR-043-first-pilot-pricing-scope.md) ; offres 30 min exclues du pilote | Non |
+| Données réelles du partenaire | `BLOCKED` | [`pilot-partner-readiness.md`](pilot-partner-readiness.md) reste `NOT_PROVIDED` ; volet prospection loueurs Lyon ouvert (`t_a6735907`, passness-biz) | Oui |
+| Connected Account, secrets et webhooks LIVE | `BLOCKED` | Prod en `TEST` / `PAYMENTS_LIVE_ENABLED=false` ; variables Edge absentes ; aucun compte LIVE ; checklist exacte : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md) | Oui |
+| Capture centralisée des exceptions et alerting | `BLOCKED` | Aucun sink/alerting configuré ni testé ; choix outillé et plan : [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) ; cartes dev `t_322e815a` (web), `t_edc1e391` (worker + scheduler) | Oui |
+| Recovery provider et RPO/RTO | `TO_VERIFY` | Rollback Vercel exercé ; Neon reste Free, PITR non exercé ; aucune mesure RPO/RTO production ; export CSV Clerk fait | Oui |
+| Contacts d'incident et GO produit | `NOT_PROVIDED` | [`decision-registry.md`](decision-registry.md) `OPS-001`, `PRODUCT-001` | Oui |
 
-**Verdict : `PILOT_READY = NO_GO`.** Le sign-off documenté du 2026-09-04 est
-pris en compte comme dernière décision déclarée, mais il ne doit pas être
-transformé en autorisation LIVE tant que les contradictions documentaires et
-les preuves opératoires ci-dessus ne sont pas levées.
+**Verdict : `PILOT_READY = NO_GO`.** Les décisions humaines sont enregistrées et
+la réconciliation documentaire `FIN-002` est faite, mais les preuves opératoires
+restantes — données réelles du partenaire, observabilité de production,
+configuration Stripe LIVE, recovery provider et RPO/RTO, contacts d'incident, GO
+produit — ne sont pas établies. Aucune case n'est cochée sans preuve.
 
-La matrice détaillée ci-dessous contient des états hérités du chantier
-21-P0/20-C. Jusqu'à leur réconciliation avec le snapshot courant, ils ne
-doivent pas être lus comme une nouvelle décision et le tableau ci-dessus fait
-foi pour le go/no-go.
+La matrice détaillée ci-dessous est héritée du chantier 21-P0/20-C ; les lignes
+financières, fiscales, de remboursement et Stripe LIVE ont été resynchronisées
+le 2026-12-20 sur les sign-offs du 2026-09-04. Pour les autres lignes
+documentaires, les packs signoff et le snapshot ci-dessus font foi.
 
 ## Préparation des décisions externes — Chantier 21-P0
 
@@ -69,8 +93,8 @@ approuvée par cette matrice :
 | --- | --- | --- |
 | `TECHNICAL_READY` | `PASS` (31 blockers techniques levés) | [`mvp-pilot-readiness.md`](../implementation/mvp-pilot-readiness.md) |
 | `EXTERNAL_DECISION_READY` | `PASS` | [`decision-registry.md`](decision-registry.md), [`pilot-unblock-plan.md`](pilot-unblock-plan.md) |
-| `EXTERNAL_SIGNOFF_RECORDED` | `PASS` ✅ | Décisions DPO, Juridique et Finance formellement actées le 2026-09-04 dans les packs référencés |
-| `PILOT_READY` | `NO_GO` | Données partenaire, configuration LIVE, observabilité et réconciliation du registre restent à prouver |
+| `EXTERNAL_SIGNOFF_RECORDED` | `PASS` ✅ | Décisions DPO, Juridique et Finance formellement actées le 2026-09-04 dans les packs référencés ; réconciliées dans les sources canoniques le 2026-12-20 (`FIN-002 = APPROVED`) |
+| `PILOT_READY` | `NO_GO` | Données partenaire réelles, observabilité de production, configuration Stripe LIVE, recovery provider/RPO-RTO, contacts d'incident et GO produit restent à prouver |
 
 Packs de décision : [`legal-decision-pack.md`](signoff/legal-decision-pack.md),
 [`finance-decision-pack.md`](signoff/finance-decision-pack.md),
@@ -90,30 +114,30 @@ et le drill local ne valent pas une approbation humaine ou commerciale.
 
 | Sujet | État technique | État documentaire | Owner du sign-off | Preuve / lien | Bloque pilote |
 | --- | --- | --- | --- | --- | --- |
-| CGU / CGV (texte client) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Porteur produit | Version `v1` et snapshot persistés ; pages publiques publiées (`/terms`, `/rental-terms`, `/legal`, alias `/cgu`, `/cgv`) dans `apps/web/src/app/[locale]/` et notice opposable dans le checkout client. Textes prêts pour validation juridique humaine (`LEGAL-001`). | **Oui** |
-| Versions des terms | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique | Version `v1` codée en dur côté serveur (`apps/web/src/lib/payment-config.ts`, `legalTermsVersion: 'v1'`) et côté client (`apps/web/src/features/checkout/checkout-client.tsx:219`). Voir C3-F1. | **Oui** |
-| Snapshot d'acceptation | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique | `{ termsVersion, userId, acceptedAt }` persisté (`packages/database/src/schema.ts:1133-1134`, `1312`). Le document `v1` existe désormais techniquement et est lié au clic de paiement dans `CheckoutClient`. Prêt pour revue humaine. | **Oui** |
-| Conditions Pro (contrat loueur) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Porteur produit | Contrat loueur bilingue publié sur `/pro-terms` (version `v1` canonique) ; case d'acceptation obligatoire dans l'onboarding organisation (`OrganizationOnboardingView`) et enregistrement immuable dans `audit_log` (`ORGANIZATION_PRO_TERMS_ACCEPTED`). Prêt pour sign-off humain (`LEGAL-002`). | **Oui** |
-| Annulation — politiques | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique | Implémentation conforme aux tableaux Lot 4 : `FLEXIBLE` / `MODERATE` / `FIRM` dans `packages/core/src/cancellations/preview-booking-cancellation.ts:139-178`, fenêtre de grâce `GRACE_WINDOW_24H` (≥ 7 j d'avance, ≤ 24 h après confirmation) lignes 134-138, fuseau IANA du lieu de retrait. Document de validation `docs/product/lot4-legal-validation.md` — statut « en attente de validation juridique ». | **Oui** |
-| Remboursement — base de calcul | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Finance | Le legacy conserve l'option A historique (total TTC). Pour le split 13/7, le calcul de delta par composant (`calculateSplitCancellationRefund`) est implémenté conformément à `ADR-030` : preview débloqué, persistance du delta d'annulation et exécution 100 % / routage manuel partiel. Soumis au sign-off Finance/Juridique (`FIN-002`, `LEGAL-005`). | **Oui** |
+| CGU / CGV (texte client) | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-001`, 2026-09-04) | Juridique + Porteur produit | Version `v1` et snapshot persistés ; pages publiques publiées (`/terms`, `/rental-terms`, `/legal`, alias `/cgu`, `/cgv`) dans `apps/web/src/app/[locale]/` et notice opposable dans le checkout client. Textes approuvés le 2026-09-04 (`LEGAL-001`). | Non (décision) ; preuve LIVE via `OPS-004` |
+| Versions des terms | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-001`, 2026-09-04) | Juridique | Version `v1` codée en dur côté serveur (`apps/web/src/lib/payment-config.ts`, `legalTermsVersion: 'v1'`) et côté client (`apps/web/src/features/checkout/checkout-client.tsx:219`). Voir C3-F1. | Non (décision) |
+| Snapshot d'acceptation | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-001`, 2026-09-04) | Juridique | `{ termsVersion, userId, acceptedAt }` persisté (`packages/database/src/schema.ts:1133-1134`, `1312`). Le document `v1` existe et est lié au clic de paiement dans `CheckoutClient` ; chaîne d'opposabilité validée le 2026-09-04. | Non (décision) |
+| Conditions Pro (contrat loueur) | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-002`, 2026-09-04) | Juridique + Porteur produit | Contrat loueur bilingue publié sur `/pro-terms` (version `v1` canonique) ; case d'acceptation obligatoire dans l'onboarding organisation (`OrganizationOnboardingView`) et enregistrement immuable dans `audit_log` (`ORGANIZATION_PRO_TERMS_ACCEPTED`). Approuvé le 2026-09-04. | Non (décision) |
+| Annulation — politiques | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-004`, 2026-09-04) | Juridique | Implémentation conforme aux tableaux Lot 4 : `FLEXIBLE` / `MODERATE` / `FIRM` dans `packages/core/src/cancellations/preview-booking-cancellation.ts:139-178`, fenêtre de grâce `GRACE_WINDOW_24H` lignes 134-138, fuseau IANA du lieu de retrait. Politiques approuvées le 2026-09-04. | Non (décision) |
+| Remboursement — base de calcul | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-005`, `FIN-002`, `FIN-006`, 2026-09-04 ; réconcilié 2026-12-20) | Juridique + Finance | Le legacy conserve l'option A historique (total TTC). Pour le split 13/7, `calculateSplitCancellationRefund` calcule le delta par composant conformément à `ADR-030` (validé le 2026-09-04) : 100 % exécuté sur le provider, partiels routés en `FAILED_REQUIRES_MANUAL_ACTION` sous 5 jours ouvrés ; cas non supportés fail-closed (`SPLIT_REFUND_UNRESOLVED`). | Non (décision) ; preuve LIVE via `OPS-004` |
 | Annulation — fenêtre horaire 30 min | `NOT_APPLICABLE` | `APPROVED` | Juridique + Produit | Offres de location horaire de 30 minutes exclues du premier pilote par arbitrage du 2026-09-04 ; le périmètre serveur est verrouillé par [`ADR-043`](../decisions/ADR-043-first-pilot-pricing-scope.md). | Non (hors périmètre pilote) |
-| Dommages / dégâts matériels | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique | Table `damageReports` et `maintenanceCases` exposées dans le back-office (ADR-028 §3). Aucune règle contractuelle de responsabilité ni barème documenté. | **Oui** |
-| Pickup / return (retrait / restitution) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Produit | Machine à états de fulfillment (ADR-011, ADR-012) : `READY_FOR_PICKUP` → retrait → restitution/clôture. Aucune clause contractuelle sur les retards, l'état des lieux ou la contestation. | **Oui** |
-| Responsabilité | `NOT_APPLICABLE` | `HUMAN_SIGNOFF_REQUIRED` | Juridique | Aucun mécanisme technique de limitation ou de transfert de responsabilité. Relevant intégralement du contrat à produire. | **Oui** |
-| Caution / dépôt de garantie | `NOT_APPLICABLE` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Juridique | Modèle de données prêt (`CARD_AUTHORIZATION`, `EXTENDED_AUTHORIZATION`, `CARD_ON_FILE`, `INSURANCE`, `EXTERNAL_DEPOSIT`, `NO_DEPOSIT`). Aucune stratégie choisie : Lot 5 décision F en attente. | **Oui** |
+| Dommages / dégâts matériels | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-002`, `LEGAL-003`, 2026-09-04) | Juridique | Table `damageReports` et `maintenanceCases` exposées dans le back-office (ADR-028 §3). Clauses Contrat Pro v1 et procédures de constat de dommages approuvées le 2026-09-04 ; preuve opératoire LIVE à produire. | Non (décision) |
+| Pickup / return (retrait / restitution) | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-003`, 2026-09-04) | Juridique + Produit | Machine à états de fulfillment (ADR-011, ADR-012) : `READY_FOR_PICKUP` → retrait → restitution/clôture. Clauses Contrat Pro v1 et gestion retard/substitution approuvées le 2026-09-04. | Non (décision) |
+| Responsabilité | `NOT_APPLICABLE` | `APPROVED` (`LEGAL-002`, `LEGAL-003`, 2026-09-04) | Juridique | Répartition contractuelle de responsabilité du Contrat Pro v1 approuvée le 2026-09-04. | Non (décision) |
+| Caution / dépôt de garantie | `NOT_APPLICABLE` | `APPROVED` (`FIN-007`, `LEGAL-002`, 2026-09-04) | Finance + Juridique | Aucune caution sur le PaymentIntent de location (ADR-010) ; caution physique directe au comptoir retenue pour le pilote (approuvé le 2026-09-04). | Non (décision) |
 
 ## C2.B — Finance
 
 | Sujet | État technique | État documentaire | Owner du sign-off | Preuve / lien | Bloque pilote |
 | --- | --- | --- | --- | --- | --- |
-| Merchant / settlement model | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Juridique | `settlementMerchantMode: 'PLATFORM'` par défaut (`packages/core/src/connected-accounts/create-connected-account.ts:146`) ; `onBehalfOfAccountId` systématiquement `null` (`apps/web/src/app/actions/payments.ts:105`). Lot 5 décision A (questions 1-6) non rendue. | **Oui** |
-| Commission — règle commerciale | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Porteur produit | `ADR-029` et le registre serveur implémentent `split-13-7-v1` : base `subtotal + mandatory fees`, 13 % frais loueur + 7 % service client, `HALF_UP_PER_COMPONENT`, sans fixe, snapshots immuables et deltas par composant. Le choix produit ne vaut pas sign-off Finance/Juridique ; base fiscale, TVA, frais Stripe, refunds et date d'effet restent à rendre (`FIN-002`). | **Oui** |
-| TVA / fiscalité — statut de taxe | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Expert-comptable + Juridique | **`status: 'NOT_APPLICABLE'` codé en dur** avec `amountMinor: null` et `rateBps: null` (`apps/web/src/lib/payment-config.ts`). Or Lot 5 décision C demande explicitement au validateur de trancher « si la taxe est `APPLIED` ou `NOT_APPLICABLE` ». Le code pré-décide. Voir C3-F3. | **Oui** |
-| Invoice issuer (émetteur de facture) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Expert-comptable + Juridique | **`invoiceIssuer: 'Passness'` codé en dur** (`apps/web/src/lib/payment-config.ts`) et propagé dans `TaxRuleSnapshot`. Lot 5 décision C-2 demande « qui émet la facture ou le reçu de location ». Voir C3-F3. | **Oui** |
-| Reçus / factures (documents) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Expert-comptable + Juridique | Pipeline de documents transactionnels livré (ADR-013, ADR-015) : génération PDF, snapshot immuable, `tax_status` / `tax_amount_minor` / `tax_rate_bps` transportés (`load-document-render-data.ts:232`, `534`). Mentions légales obligatoires dynamiques Loueur & Passness SAS intégrées (Lot 21-F1). Prêt pour validation formelle. | **Oui** |
-| Refunds (exécution) | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Juridique | Worker et cron d'exécution des remboursements (G7M B2B2 / B2B2B) ; compensation intégrale des paiements tardifs (`docs/implementation/g7m-b2b2a-refund-execution.md`, `g7m-c4b-supplement-compensation.md`). `ADR-030` propose le délai, les messages et la résolution manuelle ; l'exécution split par composant reste à construire et valider. | **Oui** |
-| Amendements financiers — mentions légales | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Finance | ADR-023 acceptée, G7M C1–C5 implémentés et fusionnés. `ADR-030` propose la base split et les états d'échec ; restent à valider explicitement les mentions légales des documents amendés, la fiscalité des suppléments/remboursements et le délai/message client. | **Oui** |
-| Stripe Connect terms | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Juridique + Finance | Destination charge (ADR-010), onboarding Express France (ADR-024) et embarqué (ADR-025). Acceptation par le partenaire des conditions Stripe Connect non tracée dans la matrice Passness. | **Oui** |
+| Merchant / settlement model | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-001`, 2026-09-04) | Finance + Juridique | `settlementMerchantMode: 'PLATFORM'` par défaut (`packages/core/src/connected-accounts/create-connected-account.ts:146`) ; `onBehalfOfAccountId` systématiquement `null` (`apps/web/src/app/actions/payments.ts:105`). Destination charge mono-loueur approuvée le 2026-09-04. | Non (décision) |
+| Commission — règle commerciale | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-002`, 2026-09-04 ; réconcilié 2026-12-20) | Finance + Porteur produit | `ADR-029` et le registre serveur implémentent `split-13-7-v1` : base `subtotal + mandatory fees`, 13 % frais loueur + 7 % service client, `HALF_UP_PER_COMPONENT`, sans fixe, snapshots immuables. Sign-off enregistré le 2026-09-04, réconcilié dans les sources canoniques le 2026-12-20 ; `FIN-002 = APPROVED`. L'activation LIVE reste soumise à `OPS-004`/`PARTNER-002` et au GO produit. | Non (décision) ; preuve LIVE via `OPS-004` |
+| TVA / fiscalité — statut de taxe | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-003`, 2026-09-04) | Expert-comptable + Juridique | `status: 'NOT_APPLICABLE'` avec `amountMinor: null` et `rateBps: null` (`apps/web/src/lib/payment-config.ts`). Franchise en base de TVA (art. 293 B du CGI) approuvée pour le premier pilote le 2026-09-04. | Non (décision) |
+| Invoice issuer (émetteur de facture) | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-004`, 2026-09-04) | Expert-comptable + Juridique | `invoiceIssuer: 'Passness'` (`apps/web/src/lib/payment-config.ts`) propagé dans `TaxRuleSnapshot`. Intermédiation Passness SAS (vendeur : loueur) approuvée le 2026-09-04. | Non (décision) |
+| Reçus / factures (documents) | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-005`, 2026-09-04) | Expert-comptable + Juridique | Pipeline de documents transactionnels livré (ADR-013, ADR-015) : génération PDF, snapshot immuable, `tax_status` / `tax_amount_minor` / `tax_rate_bps` transportés (`load-document-render-data.ts:232`, `534`). Mentions légales obligatoires dynamiques Loueur & Passness SAS intégrées (Lot 21-F1) et catalogue approuvé le 2026-09-04. | Non (décision) |
+| Refunds (exécution) | `TECHNICALLY_VERIFIED` | `APPROVED` (`FIN-006`, `LEGAL-005`, 2026-09-04) | Finance + Juridique | Worker et cron d'exécution des remboursements (G7M B2B2 / B2B2B) ; compensation intégrale des paiements tardifs (`docs/implementation/g7m-b2b2a-refund-execution.md`, `g7m-c4b-supplement-compensation.md`). Remboursements 100 % automatiques via Stripe, partiels en instruction manuelle sous 5 jours ouvrés (ADR-030) ; cas non supportés fail-closed (`SPLIT_REFUND_UNRESOLVED`). | Non (décision) ; preuve LIVE via `OPS-004` |
+| Amendements financiers — mentions légales | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-006`, `FIN-005`, `FIN-006`, 2026-09-04) | Juridique + Finance | ADR-023 acceptée, G7M C1–C5 implémentés et fusionnés. Régime des avenants/amendements (ADR-023/ADR-030) et mentions des documents amendés approuvés le 2026-09-04 ; vérification des versions déployées au LIVE via `OPS-004`. | Non (décision) |
+| Stripe Connect terms | `TECHNICALLY_VERIFIED` | `APPROVED` (`LEGAL-007`, `FIN-001`, 2026-09-04) | Juridique + Finance | Destination charge (ADR-010), onboarding Express France (ADR-024) et embarqué (ADR-025). Mandat d'encaissement/reversement et conditions Stripe Connect approuvés le 2026-09-04 ; acceptation partenaire à conserver hors dépôt (`PARTNER-002`). | Non (décision) |
 | Fiscalité hors France | `NOT_APPLICABLE` | `NOT_APPLICABLE` | — | Périmètre pilote = France / Lyon, EUR uniquement (`docs/implementation/mvp-pilot-readiness.md`). Question ouverte G7B-R3 « Fiscalité par pays » reste fermée pour le pilote. | Non |
 
 ## C2.C — Privacy
@@ -146,9 +170,9 @@ et le drill local ne valent pas une approbation humaine ou commerciale.
 | Informations légales entreprise | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Porteur produit + Juridique | Colonnes légales ajoutées sur `organizations` (migration 0057) : SIRET/SIREN avec validation Luhn, numéro de TVA intracommunautaire (calcul automatique et contrôle), forme juridique (`LEGAL_FORMS`), siège social et représentant légal. Écran de gestion dédié avec audit trail (`ORGANIZATION_LEGAL_SETTINGS_UPDATED`). | Non (bloqueur technique levé — Lot 21-O1) |
 | Établissements | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Porteur produit | Jalon `LOCATION` : adresse complète, coordonnées géographiques, `pickupEnabled` et au moins une plage horaire (`onboarding-readiness.ts:60-90`). Aucune pièce justificative d'établissement requise. | Non |
 | Facturation partenaire | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Expert-comptable | Génération du décompte officiel de commission et de reversement (`generateCommissionStatementCsv`) avec mentions obligatoires Passness SAS / Loueur et vue loueur `/statement` (Lot 21-F1). Prêt pour validation comptable (`FIN-008`). | Non (bloqueur technique levé — Lot 21-F1) |
-| Connected Account LIVE readiness | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Porteur produit | Jalon `PAYMENTS` : `chargesEnabled \|\| onboardingStatus === 'ENABLED'` (`onboarding-readiness.ts:244`). Garde-fou LIVE en place : `STRIPE_ENVIRONMENT=LIVE` exige `PAYMENTS_LIVE_ENABLED=true` (`payment-config.ts`). Procédure d'onboarding et de vérification documentée dans [`21-ops-stripe-live-activation.md`](../runbooks/21-ops-stripe-live-activation.md). | **Oui** |
-| Stripe LIVE credentials | `TECHNICALLY_VERIFIED` | `PROCEDURE_DOCUMENTED` | Porteur produit + Engineering | Non configurés en dépôt public (règle zéro secret). Procédure d'injection sécurisée Vercel et vérification via `pnpm readiness:live` documentée dans [`21-ops-stripe-live-activation.md`](../runbooks/21-ops-stripe-live-activation.md). | **Oui** |
-| Stripe LIVE webhooks | `TECHNICALLY_VERIFIED` | `PROCEDURE_DOCUMENTED` | Engineering + Porteur produit | Endpoints Platform et Connect livrés avec IP allow-list et vérification signature ; procédure de création Dashboard Stripe documentée dans [`21-ops-stripe-live-activation.md`](../runbooks/21-ops-stripe-live-activation.md). | **Oui** |
+| Connected Account LIVE readiness | `TECHNICALLY_VERIFIED` | `HUMAN_SIGNOFF_REQUIRED` | Finance + Porteur produit | Jalon `PAYMENTS` : `chargesEnabled \|\| onboardingStatus === 'ENABLED'` (`onboarding-readiness.ts:244`). Garde-fou LIVE en place : `STRIPE_ENVIRONMENT=LIVE` exige `PAYMENTS_LIVE_ENABLED=true` (`payment-config.ts`). **État prod au 2026-12-20 :** aucun compte connecté LIVE, aucun partenaire retenu ; checklist exacte : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md). | **Oui** |
+| Stripe LIVE credentials | `TECHNICALLY_VERIFIED` | `PROCEDURE_DOCUMENTED` | Porteur produit + Engineering | Non configurés en dépôt public (règle zéro secret). **État prod au 2026-12-20 :** `STRIPE_ENVIRONMENT=TEST`, `PAYMENTS_LIVE_ENABLED=false` (`sensitive`, réécrits `13:40:26–27Z`), clés en mode TEST ; procédure et checklist : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md). | **Oui** |
+| Stripe LIVE webhooks | `TECHNICALLY_VERIFIED` | `PROCEDURE_DOCUMENTED` | Engineering + Porteur produit | Endpoints Platform et Connect livrés avec IP allow-list et vérification signature ; **État prod au 2026-12-20 :** `STRIPE_WEBHOOK_IP_ALLOWLIST` et `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED` absentes, aucun webhook LIVE créé/vérifié ; checklist : [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md). | **Oui** |
 
 ---
 
@@ -323,21 +347,21 @@ restent à conserver séparément.
 
 ## AVANT LE PREMIER PILOTE RÉEL
 
-Les décisions humaines du 2026-09-04 sont désormais enregistrées dans les
-packs signoff. Les cases opérationnelles restent ouvertes tant que leur preuve
-réelle n'est pas conservée dans le dossier autorisé.
+État au 2026-12-20. Les sign-offs du 2026-09-04 sont enregistrés et réconciliés
+(`FIN-002 = APPROVED`) ; les cases opérationnelles restent ouvertes tant que
+leur preuve réelle n'est pas conservée dans le dossier autorisé.
 
 - [x] Validation juridique CGU/CGV — sign-off enregistré le 2026-09-04
 - [x] Validation annulation/remboursement — sign-off enregistré le 2026-09-04 ; horaire 30 min exclu du pilote
 - [x] Validation privacy/rétention/analytics — sign-off enregistré le 2026-09-04 ; analytics production maintenu OFF
-- [x] Validation finance/TVA/commission/invoice issuer — sign-off enregistré le 2026-09-04 ; activation FIN-002 à réconcilier avant LIVE
-- [ ] Capture centralisée des exceptions et alerting configurés et testés
-- [ ] Stripe LIVE credentials configurés
-- [ ] Stripe LIVE webhooks configurés
-- [ ] Connected Account LIVE partenaire pilote ready
-- [ ] Backup/provider recovery et RPO/RTO validés
-- [ ] Incident contacts définis
-- [ ] Go explicite porteur produit
+- [x] Validation finance/TVA/commission/invoice issuer — sign-off enregistré le 2026-09-04 ; `FIN-002` réconcilié le 2026-12-20 (`APPROVED`)
+- [ ] Capture centralisée des exceptions et alerting configurés et testés — **non fait** ; dossier [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) + cartes dev `t_322e815a` / `t_edc1e391`
+- [ ] Stripe LIVE credentials configurés — **non fait** ; prod en `STRIPE_ENVIRONMENT=TEST` / `PAYMENTS_LIVE_ENABLED=false` ; checklist [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md)
+- [ ] Stripe LIVE webhooks configurés — **non fait** (endpoints LIVE non créés/vérifiés ; `STRIPE_WEBHOOK_IP_ALLOWLIST` et `STRIPE_WEBHOOK_RATE_LIMIT_VERIFIED` absentes)
+- [ ] Connected Account LIVE partenaire pilote ready — **non fait** (aucun partenaire retenu, dossier `NOT_PROVIDED`)
+- [ ] Backup/provider recovery et RPO/RTO validés — **non fait** : rollback Vercel exercé le 2026-12-20 ; Neon reste **Free**, PITR documenté **non exercé** ; RPO/RTO production non mesurés ; export CSV Clerk fait
+- [ ] Incident contacts définis — **non fait** (`OPS-001`)
+- [ ] Go explicite porteur produit — **non donné** (`PRODUCT-001`)
 
 **Règle de cochage :** une case ne peut être cochée que si la preuve
 correspondante est présente dans ce document ou dans un document référencé. Une
@@ -351,12 +375,18 @@ documentaire connu ; elle ne remplace pas une preuve provider ou un go produit.
 | --- | --- | --- | --- |
 | Restore mechanism local drill | `PASS` | [`chantier-20b-restore-drill-report.md`](../implementation/chantier-20b-restore-drill-report.md) : PostgreSQL/PostGIS local éphémère, `pg_dump` custom puis `pg_restore`, fixture vérifiée, résultat `PASS`. | Owner recovery ; rejouer localement avec `PASSNESS_RECOVERY_DRILL=1 NODE_ENV=test` après changement de migration ; cela ne teste pas production. |
 | Operation drill "Samedi Type" | `PASS` | [`saturday-drill-report.md`](signoff/saturday-drill-report.md) (Lot 21-S1) : validation E2E 08h00 - 20h30 sur PostgreSQL réel (réservation web, walk-in comptoir, substitution, prolongation GiST, avarie/maintenance, clôture financière et export RGPD). | Engineering + Produit ; commande `pnpm drill:saturday`. Ne teste pas l'environnement LIVE. |
-| Production/provider restore procedure | `TO_VERIFY` | [`chantier-20b-recovery.md`](../implementation/chantier-20b-recovery.md) décrit un runbook, mais la méthode Neon/provider, les droits et une restauration isolée réelle ne sont pas prouvés. | Owner recovery + opérateur Neon ; demander la procédure supportée et les droits, puis consigner une réponse provider et un exercice isolé autorisé. |
-| Provider backup configuration | `TO_VERIFY` | Aucune preuve Neon/provider de fréquence, rétention ou configuration effective n'est présente dans la base. | Owner recovery + opérateur Neon ; vérifier dans le projet provider, conserver une preuve non secrète et documenter fréquence/rétention/propriétaire. |
-| Production RPO/RTO | `TO_CONFIRM` | Le drill local mesure environ 10,8 s de bout en bout ; aucune mesure Neon/Vercel ni SLA production n'est déduite. | Owner recovery + engineering ; autoriser un exercice par environnement, mesurer point de récupération et temps de reprise, puis faire accepter les limites. |
+| Cutover Better Auth production | `PASS` | [`pv-cutover-prod-pr94-2026-12-20.md`](pv-cutover-prod-pr94-2026-12-20.md) : PR #94 `9af4e3cf`, CI 17/17, `/api/auth/ok` 200, 3/3 comptes Clerk migrés ; Clerk retiré de l'application, variables et `legacy_clerk_id` conservés pour la fenêtre de retour arrière. | Fenêtre de retour arrière à clore formellement ; export CSV fait. |
+| Scheduler production | `PASS` (premier tick réel) | [`pv-prod-scheduler-env-2026-12-20.md`](pv-prod-scheduler-env-2026-12-20.md) §6 : Worker Cloudflare `passness-production-cron`, `*/15`, tick `14:00:23Z` 4 × `200` / `success`, non-régression `14:30Z`. | Surveiller les ticks ; alerting à outiller (`t_edc1e391`). |
+| Worker production | `PASS` (premier cycle réel) | [`pv-prod-worker-2026-12-20.md`](pv-prod-worker-2026-12-20.md) §1/§4 : conteneur `passness-production-worker` actif depuis `15:22:27Z`, 11 clés `.env.worker` mode 600, parité 11/11, cycle `15:22:28–32Z` : 3 PDF dans R2 `passness-production-documents`, e-mail test `@example.com` → `EMAIL_SEND_FAILED` attendu. | Surveiller les cycles ; alerte heartbeat à outiller (`t_edc1e391`). |
+| Rollback Vercel Production | `PASS` (exercé) | [`pv-prod-recovery-2026-12-20.md`](pv-prod-recovery-2026-12-20.md) §2 : aller-retour même SHA `9af4e3cf` en 20 s (`14:29:56Z`→`14:30:16Z`), alias et `/api/auth/ok` revérifiés, `autoAssignCustomDomains` remis à `true` ; limite plan Hobby = 1 déploiement en arrière. | Ne pas confondre avec une restauration base ; cible de rollback courante `dpl_B1Qq…`. |
+| Export CSV Clerk | `PASS` (fait) | `~/passness-dryrun/clerk-users-20261220.csv` : mode 600, 802 o, 4 lignes = en-tête + 3 comptes ; hors dépôt, aucune adresse affichée. | Conserver jusqu'à clôture de la fenêtre de retour arrière puis supprimer. |
+| Production/provider restore procedure | `DOCUMENTED, NOT EXERCISED` | [`prod-recovery-procedure.md`](prod-recovery-procedure.md) §2 (Neon PITR) ; **non exercé** (ni `neonctl`, ni clé/console, plan et rétention non confirmés ; `passness-production` reste sur le plan Free — ADR-050 recommande Neon Launch). | Owner recovery + opérateur Neon ; décider Neon Launch ou fournir un accès console, puis exercer une branche PITR isolée avec GO. |
+| Provider backup configuration | `TO_VERIFY` | Aucune preuve Neon de fréquence, rétention ou configuration effective sur le plan Free. | Owner recovery + opérateur Neon ; confirmer par écrit la fenêtre de rétention ou migrer Neon Launch. |
+| Production RPO/RTO | `TO_CONFIRM` | Le drill local mesure environ 10,8 s et le rollback Vercel 20 s (web, même SHA) ; aucune mesure de restauration Neon ni SLA production n'est déduite. | Owner recovery + engineering ; mesurer via un exercice PITR autorisé puis faire accepter les limites. |
 
-Le statut `PASS` des drills locaux ne coche pas la case de recovery de
-production et ne transforme pas les statuts provider en preuve de disponibilité.
+Le statut `PASS` des drills locaux et des exercices web (rollback Vercel) ne
+coche pas la case de recovery de production et ne transforme pas les statuts
+provider en preuve de disponibilité.
 
 ### Analytics production
 
@@ -371,23 +401,31 @@ chantier.
 Le pilote réel est **bloqué**. Les dépendances critiques, par ordre de
 déblocage :
 
-1. **Réconcilier les décisions du 2026-09-04** dans `decision-registry.md`,
-   `ADR-029` et les documents d'instructions afin de supprimer la divergence
-   actuelle autour de `FIN-002`.
-2. **Collecter et vérifier les données réelles du partenaire Pro pilote**
+1. **Collecter et vérifier les données réelles du partenaire Pro pilote**
    (SIRET, TVA, Kbis, établissement, catalogue, horaires, prix, contacts) —
-   dossier `pilot-partner-readiness.md`.
-3. **Configurer et prouver l'observabilité de production** : capture centralisée
-   des exceptions, alerting et rétention, avec un test synthétique non sensible.
-4. **Configurer LIVE** (credentials, webhooks et compte connecté) puis exécuter
-   `pnpm readiness:live` dans l'environnement autorisé.
-5. **Vérifier le recovery provider, les contacts d'incident et le go produit**
-   après les étapes précédentes.
+   dossier [`pilot-partner-readiness.md`](pilot-partner-readiness.md) ; volet
+   prospection loueurs vélo Lyon ouvert (`t_a6735907`, passness-biz).
+2. **Configurer et prouver l'observabilité de production** : capture centralisée
+   des exceptions, alerting et rétention, avec un test synthétique non sensible —
+   dossier [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md),
+   cartes dev `t_322e815a` (web) et `t_edc1e391` (worker + scheduler).
+3. **Configurer LIVE** (credentials, webhooks et compte connecté) puis exécuter
+   `pnpm readiness:live` dans l'environnement autorisé — checklist
+   [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md).
+4. **Vérifier le recovery provider (Neon PITR, RPO/RTO), les contacts d'incident
+   et le go produit** après les étapes précédentes.
 
 ## Références
 
 - [`decision-registry.md`](decision-registry.md) — registre canonique des décisions 21-P0
 - [`pilot-unblock-plan.md`](pilot-unblock-plan.md) — plan des 31 blockers et des cases préparatoires
+- [`stripe-live-dossier-2026-12-20.md`](stripe-live-dossier-2026-12-20.md) — checklist complète Stripe LIVE (sans bascule)
+- [`observability-prod-dossier-2026-12-20.md`](observability-prod-dossier-2026-12-20.md) — choix outillé capture exceptions / alerting / rétention
+- [`pv-cutover-prod-pr94-2026-12-20.md`](pv-cutover-prod-pr94-2026-12-20.md) — PV cutover Better Auth
+- [`pv-prod-scheduler-env-2026-12-20.md`](pv-prod-scheduler-env-2026-12-20.md) — PV scheduler Cloudflare et env production
+- [`pv-prod-worker-2026-12-20.md`](pv-prod-worker-2026-12-20.md) — PV worker Docker production
+- [`pv-prod-recovery-2026-12-20.md`](pv-prod-recovery-2026-12-20.md) — PV rollback Vercel, Neon PITR, export CSV Clerk
+- [`prod-recovery-procedure.md`](prod-recovery-procedure.md) — procédure de reprise production
 - [`signoff/legal-decision-pack.md`](signoff/legal-decision-pack.md) — pack juridique
 - [`signoff/finance-decision-pack.md`](signoff/finance-decision-pack.md) — pack finance et matrice money flow
 - [`signoff/privacy-decision-pack.md`](signoff/privacy-decision-pack.md) — pack DPO et data map

@@ -125,9 +125,9 @@ frais de service client sont déjà inclus dans le modèle primaire 13/7 ci-dess
 
 Le modèle 13/7 est un choix produit documenté dans ADR-029 ; la base fiscale,
 la date d'effet, les frais de paiement, les remboursements, les litiges et la
-responsabilité financière devront être validés avec Stripe, un avocat
-spécialisé et un expert-comptable avant la commercialisation (FIN-002 reste
-`BLOCKED`).
+responsabilité financière ont été approuvés par le sign-off Finance/Juridique du
+2026-09-04 (`FIN-002` réconcilié le 2026-12-20) ; l'activation LIVE reste
+soumise aux prérequis opérationnels et au GO produit.
 
 ## Indicateurs
 

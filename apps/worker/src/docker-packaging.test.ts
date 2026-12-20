@@ -53,11 +53,18 @@ describe('Correctif packaging — postgres en dependencies', () => {
     expect(pkg.devDependencies['postgres']).toBeUndefined();
   });
 
-  it('les 5 deps externalisées sont en dependencies', () => {
+  it('les 6 deps externalisées sont en dependencies', () => {
     const pkg = JSON.parse(readFile('apps/worker/package.json')) as {
       dependencies: Record<string, string>;
     };
-    const externalized = ['postgres', 'drizzle-orm', 'stripe', '@aws-sdk/client-s3', 'resend'];
+    const externalized = [
+      'postgres',
+      'drizzle-orm',
+      'stripe',
+      '@aws-sdk/client-s3',
+      'resend',
+      '@sentry/node',
+    ];
     for (const dep of externalized) {
       expect(pkg.dependencies[dep]).toBeDefined();
     }

@@ -1,14 +1,18 @@
 # État canonique — frais marketplace
 
-**Dernière revue :** 2026-09-10
-**Statut :** implémentation technique présente ; activation LIVE bloquée par `FIN-002`
+**Dernière revue :** 2026-12-20
+**Statut :** implémentation technique présente ; `FIN-002 = APPROVED` (sign-off du 2026-09-04, réconcilié le 2026-12-20) ; activation LIVE subordonnée aux prérequis opérationnels `OPS-004` / `PARTNER-002` et au GO produit
 
 Le pack finance et le `pilot-unblock-plan.md` enregistrent un sign-off humain
-du 2026-09-04 déclarant `FIN-002` approuvé. Cette évolution est bien prise en
-compte, mais elle n'est pas encore réconciliée avec cette source canonique,
-`ADR-029` et `AGENTS.md`. Le garde-fou reste donc `FIN-002 = BLOCKED` pour toute
-activation LIVE jusqu'à dépôt/référence de la preuve autorisée et alignement
-des sources ; aucun taux n'est activé par cette note documentaire seule.
+du 2026-09-04 déclarant `FIN-002` approuvé (`split-13-7-v1`). **Réconciliation
+documentaire du 2026-12-20** : `FIN-002 = APPROVED` est aligné dans
+`decision-registry.md`, `ADR-029`, `ADR-030`, `AGENTS.md` (mise à jour d'une
+ligne en attente d'approbation du fichier protégé), `finance-decision-pack.md`
+et ce document. Aucun taux n'est activé en LIVE par cette note : l'activation
+reste soumise à `OPS-004` (credentials et webhooks Stripe LIVE,
+`pnpm readiness:live`), `PARTNER-002` (compte connecté loueur LIVE) et au GO
+explicite du porteur produit. En production, le garde-fou reste
+`STRIPE_ENVIRONMENT=TEST` et `PAYMENTS_LIVE_ENABLED=false`.
 
 Ce document est le point d'entrée pour toute analyse du modèle de frais
 marketplace. Il décrit l'état du dépôt et ne constitue pas un sign-off Finance,
@@ -90,10 +94,13 @@ implémenté conformément à [`ADR-030`](../decisions/ADR-030-split-refund-poli
   `refund_application_fee`) ; les annulations partielles basculent en
   `FAILED_REQUIRES_MANUAL_ACTION` conformément à l'ADR-030 §3.2 pour traitement manuel audité.
 
-Avant une activation LIVE, `FIN-002` doit encore fixer et faire approuver la
-base fiscale, la date d'effet, la TVA, les frais Stripe, le settlement, les
-chargebacks et les responsabilités. La présence du moteur et de ses tests ne vaut
-pas validation externe.
+`FIN-002` est approuvé (2026-09-04) et réconcilié (2026-12-20) : base, taux,
+arrondi, absence de fixe et renvoi à ADR-030 pour les remboursements. La
+fiscalité (`FIN-003` : `NOT_APPLICABLE`, art. 293 B du CGI) et le settlement
+(`FIN-001` : destination charge `PLATFORM`, `on_behalf_of` non utilisé) sont
+approuvés séparément. Toute évolution de règle doit être versionnée et re-signée ;
+aucun snapshot confirmé n'est recalculé. L'activation LIVE reste soumise à
+`OPS-004`/`PARTNER-002` et au GO produit.
 
 ## Vérification rapide par un agent
 
@@ -102,4 +109,5 @@ pas validation externe.
 3. Chercher `MARKETPLACE_FEE_RULE_VERSION` et `0049_split_marketplace_fees.sql`.
 4. Distinguer `origin/main` de la branche analysée ; une baseline historique ne
    décrit pas nécessairement le commit courant.
-5. Vérifier séparément l'état technique et le statut `FIN-002`.
+5. Vérifier séparément l'état technique et le statut `FIN-002` (`APPROVED`
+   depuis la réconciliation du 2026-12-20 ; LIVE non activé).

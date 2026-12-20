@@ -49,6 +49,86 @@ divergent). Après un tick, recouper `wrangler tail` avec
 `cron_expire_holds`, `cron_reconcile_payments`, `cron_process_compensations`,
 `cron_process_refunds` `outcome: success`) et un `SELECT` en base staging.
 
+### Scheduler Cloudflare production (`passness-production-cron`)
+
+Worker `apps/production-cron` en service depuis le 2026-12-20 (cible
+`https://passness.com`, trigger `*/15 * * * *`, `CRON_SECRET` aligné sur
+l'environnement Vercel Production, roté le 2026-12-20 ; preuve du premier tick
+`14:00:23Z` dans
+[`pv-prod-scheduler-env-2026-12-20.md`](../operations/pv-prod-scheduler-env-2026-12-20.md)).
+Mêmes contrôles que staging, en ciblant le Worker de production :
+
+```bash
+pnpm dlx wrangler deployments list --name passness-production-cron
+pnpm dlx wrangler secret list --name passness-production-cron   # noms uniquement
+pnpm dlx wrangler tail passness-production-cron --format json   # pendant un tick */15
+```
+
+Dashboard : Workers & Pages → `passness-production-cron` → Settings → Triggers
+(cron `*/15 * * * *`), Variables and Secrets (`CRON_TARGET_URL=https://passness.com`,
+`CRON_SECRET` identique à l'environnement Vercel Production du projet
+`passness-staging`), Deployments.
+
+Diagnostic par code de réponse côté Vercel (journal `cron_expire_holds` etc.) :
+aucun appel reçu si `CRON_SECRET` manque dans le Worker (échec avant tout
+`fetch`) ; quatre `401 {"error":"Unauthorized"}` si le secret diverge ;
+quatre `401 {"error":"UNAUTHENTICATED"}` si le proxy Better Auth intercepte
+`/api/cron/*` (cf. staging) ; quatre `404` si `CRON_TARGET_URL` ne pointe plus
+sur `passness.com`. Les variables `sensitive` Vercel ne sont pas lisibles : une
+rotation exige de réécrire `CRON_SECRET` (Production, `--force --sensitive`),
+de **redéployer** Vercel Production (les env ne s'appliquent qu'aux nouveaux
+déploiements), puis de reposer le secret sur le Worker
+(`pnpm dlx wrangler secret put CRON_SECRET --config apps/production-cron/wrangler.toml < "$SECRET_FILE"`,
+fichier mode 600 supprimé ensuite). Recouper le tick avec
+`pnpm dlx vercel logs https://passness.com --scope passness --json` (opérations
+`cron_expire_holds`, `cron_reconcile_payments`, `cron_process_compensations`,
+`cron_process_refunds` `outcome: success`) et un `SELECT` en base prod
+(compteurs uniquement).
+
+Reprise production (rollback Vercel, Neon PITR, export CSV Clerk) :
+[`prod-recovery-procedure.md`](../operations/prod-recovery-procedure.md) ; preuves du
+dernier exercice : [`pv-prod-recovery-2026-12-20.md`](../operations/pv-prod-recovery-2026-12-20.md).
+
+### Worker production (`passness-production-worker`, sokar)
+
+Cible : conteneur Docker `passness-production-worker` sur `sokar`, **en service depuis
+le 2026-12-20T15:22:27Z** — image `passness-worker:prod-9af4e3cf`
+(`sha256:c919…2aa15`, `main@9af4e3cf`), 11 clés dans
+`/home/deploy/passness-production-worker/.env.worker` (mode 600 `deploy:deploy`,
+parité fichier ↔ processus 11/11 par empreinte `4a8801bc413b30f3`), durcissement
+équivalent staging (UID 1001, read-only, cap-drop ALL, no-new-privileges, 512 Mo,
+1 CPU, init, tmpfs `/tmp` 16m, logs json-file 10m×3), `WORKER_INTERVAL_MS=900000`.
+Preuve du premier cycle (`15:22:28–15:22:32Z`, 3 documents R2, `EMAIL_SEND_FAILED`
+attendu vers `@example.com`) et compteurs :
+[`pv-prod-worker-2026-12-20.md`](../operations/pv-prod-worker-2026-12-20.md).
+L'utilisateur `deploy` n'a pas accès au socket Docker (`sudo -n` indisponible) : les
+contrôles ci-dessous exigent l'opérateur root.
+
+```bash
+sudo docker ps --filter name=passness-production-worker \
+  --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.CreatedAt}}'
+sudo docker inspect --format '{{.Config.User}} {{.Image}} {{.State.Status}}' passness-production-worker
+sudo docker logs --tail=100 --since=5m passness-production-worker
+sudo docker top passness-production-worker   # repérer le PID du processus node
+python3 /home/deploy/passness-production-worker/parity_check_prod.py <PID_NODE>
+pnpm dlx wrangler r2 bucket info passness-production-documents -J eu   # object_count
+```
+
+`parity_check_prod.py` sans PID renvoie `ERROR prod_worker_pids_found=2` (le
+`/sbin/docker-init` du conteneur porte aussi `node dist/index.js` dans sa ligne de
+commande) : passer le PID du processus `node`. `wrangler r2 bucket info` peut afficher
+un `object_count` en retard sur les écritures ; lister les objets via S3
+(`ListObjectsV2`) pour trancher.
+
+Un changement de `.env.worker` exige de **recréer** le conteneur
+(l'environnement est figé à la création). Ne jamais arrêter ni recréer
+`passness-worker-staging` (worker staging, distinct). Absence de progression
+outbox/documents : vérifier d'abord le Worker Cloudflare ci-dessus (routes 200)
+puis le conteneur (`WorkerConfigurationError`, `PUBLIC_APP_URL`/`SUPPORT_EMAIL`
+manquants en `NODE_ENV=production`), et les compteurs `outbox_events`,
+`documents` en base prod. Un `SEND_EMAIL` `FAILED` `EMAIL_SEND_FAILED` vers une
+adresse de test `@example.com` est le comportement attendu (pas de replay manuel).
+
 ## Action sûre
 
 Rétablir le worker/scheduler avec la configuration existante, ou déclencher

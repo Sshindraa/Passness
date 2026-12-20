@@ -57,3 +57,16 @@ Révocation globale : `DELETE FROM auth_sessions;` (tous les utilisateurs se rec
 
 Supprimer les données chez Clerk (demande de suppression de l'instance/des utilisateurs), résilier,
 mettre à jour `DPO-005` et `subprocessors-inventory.md`, supprimer `legacy_clerk_id` après la fenêtre de retour arrière.
+
+**Statut au 2026-12-20 (soir)** : l'export CSV Clerk (prérequis avant résiliation, § 1.3) **est
+fait** — 3 comptes exportés le 2026-12-20 depuis le dashboard Clerk (Settings → User exports →
+Export users), fichier hors dépôt `~/passness-dryrun/clerk-users-20261220.csv` (mode 600, 802 o,
+4 lignes = en-tête + 3 comptes, 15 colonnes, sha256 `6ee0c573bb1963c1…` ; PII et secrets de
+compte `password_digest`/`totp_secret`/`backup_codes` jamais affichés ni versionnés). Il est
+**conservé jusqu'à la clôture de la fenêtre de retour arrière**, puis supprimé. Ensuite seulement :
+demande de suppression/résiliation Clerk, mise à jour `DPO-005`/`subprocessors-inventory.md`,
+suppression de `users.legacy_clerk_id`. Procédure et commandes de vérification par compteurs
+uniquement : `docs/operations/prod-recovery-procedure.md` § 3. Les variables Clerk et
+`users.legacy_clerk_id` restent en place (aucune suppression dans le lot du 2026-12-20). Voir
+`docs/operations/pv-prod-scheduler-env-2026-12-20.md` et
+`docs/operations/pv-prod-recovery-2026-12-20.md` § 8.

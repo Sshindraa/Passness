@@ -631,8 +631,9 @@ Les questions suivantes restent ouvertes et sont referencees dans
   calibration) — bloque G7D calibration.
 - Regles juridiques exactes des annulations horaires (30 min) — bloque
   activation production G7P-B/G7D.
-- Politique de remboursement split et execution provider — bloque l'activation
-  LIVE et les refunds split jusqu'a validation d'ADR-030 et de `FIN-002`.
+- Politique de remboursement split et execution provider — encadrée par ADR-030
+  (signée 2026-09-04, réconciliée 2026-12-20) ; l'activation LIVE reste soumise
+  à `OPS-004` / `PARTNER-002`.
 - Futures devises et conversion — bloque activation pays hors EUR.
 - Fiscalite par pays — bloque activation pays hors France.
 - Limites et traitement technique des images — bloque G7F-A/G7F-B.

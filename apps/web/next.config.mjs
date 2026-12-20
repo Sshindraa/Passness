@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ['postgres'],
+  serverExternalPackages: ['postgres', '@sentry/nextjs'],
   transpilePackages: ['@passness/core', '@passness/database', '@passness/config'],
   images: {
     qualities: [75, 90],
