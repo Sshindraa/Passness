@@ -51,6 +51,12 @@ function dbUrlFor(name) {
   return url.toString();
 }
 
+// L'hôte de confirmation dépend de DATABASE_URL (localhost en CI, 127.0.0.1
+// en local selon la configuration) : ne pas le coder en dur.
+function hostFor(databaseUrl) {
+  return new URL(databaseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+}
+
 async function insertStagingFixture(sql) {
   const tx = sql;
   const json = (value) => sql.json(value);
@@ -625,7 +631,7 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
       )`;
     try {
       const run = await runCli(['--apply'], {
-        CONFIRM_STAGING_CLEANUP: '127.0.0.1',
+        CONFIRM_STAGING_CLEANUP: hostFor(testUrl),
         STAGING_CLEANUP_CHECKPOINT: 'test-checkpoint-20261219',
       });
       expect(run.code).toBe(1);
@@ -664,7 +670,7 @@ describe.skipIf(skip)('nettoyage staging — test à blanc et apply sur base ép
 
     try {
       const run = await runCli(['--apply', '--include-tier2', '--apply-r2'], {
-        CONFIRM_STAGING_CLEANUP: '127.0.0.1',
+        CONFIRM_STAGING_CLEANUP: hostFor(testUrl),
         STAGING_CLEANUP_CHECKPOINT: 'test-checkpoint-20261219',
         CONFIRM_STAGING_CLEANUP_TIER2: '1',
         R2_ACCOUNT_ID: 'account123456',
