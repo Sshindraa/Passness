@@ -12,8 +12,10 @@
   [`20b-workers-crons-stopped.md`](../runbooks/20b-workers-crons-stopped.md) ;
   ADR-014, ADR-048, ADR-050.
 - **Statut au 2026-12-20** : rollback Vercel **exercé** (aller-retour même SHA, preuve dans le PV) ;
-  Neon PITR **documenté, non exercé** (accès et confirmation provider requis) ; export CSV Clerk
-  **non fait** (action opérateur, dashboard Clerk).
+  Neon PITR **documenté, non exercé** — décision Hamza du 2026-12-20 16:50 CET de rester sur le
+  plan **Neon Free** (pas de passage Neon Launch, pas d'exercice PITR ; rétention limitée) ;
+  export CSV Clerk **fait** le 2026-12-20 (fichier hors dépôt mode 600, 3 comptes vérifiés par
+  compteurs, PII jamais affichée, conservé jusqu'à clôture de la fenêtre de retour arrière).
 - **Aucun secret, aucune PII, aucune URL de base dans ce document.** Horodatages en UTC.
 
 ## 0. Principes et tableau de décision
@@ -36,8 +38,8 @@
 | Composant | Mécanisme de reprise | Cible / limite actuelle (2026-12-20) | Statut |
 | --- | --- | --- | --- |
 | Web Vercel Production | `vercel rollback <déploiement>` (ou dashboard Instant Rollback) | `dpl_2tUhQefWKsKDxQ71qPhnA8qoNmW1` en service ; cible de rollback = `dpl_B1QqsZ1M5W8xecMwTffKRQS4Vgom` (immédiat précédent, même SHA `9af4e3cf`) ; **plan Hobby : un seul déploiement en arrière** | **Exercé** le 2026-12-20 (aller-retour, 20 s) |
-| Base Neon `passness-production` | PITR Neon vers une **branche isolée** (console / API Neon) | Fenêtre de rétention, droits et RPO/RTO **à confirmer** (OPS-002/OPS-003) ; plan Free actuel, **Neon Launch recommandé** (ADR-050) | **Documenté, non exercé** |
-| Comptes Clerk → Better Auth | Export CSV Clerk avant résiliation (pas un rollback technique) ; retour Clerk = runbook cutover §3 | Export attendu : 3 comptes (BD prod `users=3`, `auth_users=3` au 2026-12-20T14:31:56Z) | **Non fait** (opérateur) |
+| Base Neon `passness-production` | PITR Neon vers une **branche isolée** (console / API Neon) | Plan **Free conservé** (décision Hamza 2026-12-20 16:50 CET ; pas de passage Neon Launch) ; fenêtre de rétention, droits et RPO/RTO **non confirmés** (OPS-002/OPS-003) ; réévaluer avant lancement commercial (ADR-050) | **Documenté, non exercé** (décision 2026-12-20) |
+| Comptes Clerk → Better Auth | Export CSV Clerk avant résiliation (pas un rollback technique) ; retour Clerk = runbook cutover §3 | Export **fait** le 2026-12-20 : 3 comptes (`~/passness-dryrun/clerk-users-20261220.csv`, mode 600, 802 o, sha256 `6ee0c573bb1963c1…`, 4 lignes = en-tête + 3 comptes, 15 colonnes), cohérent avec la BD prod (`users=3`, `auth_users=3`) ; suppression après la fenêtre de retour arrière | **Fait** (opérateur, vérifié par compteurs) |
 | Scheduler `passness-production-cron` | Cloudflare Worker (`apps/production-cron`), trigger `*/15` | Pause/arrêt du trigger pendant un gel des écritures ; redéploiement depuis le code | Documenté (§2.2) |
 | Worker `passness-production-worker` | Conteneur Docker sur `sokar` (`--env-file .env.worker`, env figé à la création) | Recréation obligatoire après changement d'env ; `WORKER_INTERVAL_MS=900000` | Documenté (§2.2, §2.5) ; déploiement suivi par `t_cea2a889` |
 
@@ -106,21 +108,27 @@ Critères de sortie : alias `passness.com` déplacé sur le déploiement cible, 
 
 ## 2. Neon PITR — projet `passness-production`
 
-**Prérequis provider (bloquants, `A_CONFIRMER`)** — à obtenir de Neon / Hamza avant tout exercice :
+**Décision du 2026-12-20 (Hamza, chat 16:50 CET)** : `passness-production` **reste sur le plan
+Neon Free** — pas de passage Neon Launch, pas d'exercice PITR, aucune clé API Neon à fournir.
+Statut acté : **PITR documenté, non exercé — décision de rester sur le plan Free (rétention
+limitée) le 2026-12-20**. La rétention PITR du plan Free est limitée (non mesurée, OPS-002/OPS-003
+ouverts) : le RPO réel n'est donc pas garanti ; point à réévaluer avant le lancement commercial
+(ADR-050). La procédure ci-dessous reste la référence en cas d'incident ou de réouverture de
+l'exercice.
+
+**Prérequis provider (bloquants) — à lever avant tout exercice PITR s'il est réouvert** :
 
 1. **Accès** : compte Neon du projet `passness-production` (console) ou clé API Neon (absente de
    l'environnement d'exécution au 2026-12-20 : pas de `neonctl`, pas de clé).
-2. **Plan et rétention** : plan actuel **Free** (ADR-050) ; confirmer que la fenêtre de rétention
-   PITR et la création de branche à un instant passé sont disponibles sur ce plan, avec les droits
-   associés. Si un coût ou un changement de plan est requis → décision Hamza ; **option recommandée :
-   plan Neon Launch** (ADR-050 : rester chez Neon, branching/PostGIS inchangés, ~15 $/mois pour une
-   petite base à charge intermittente).
+2. **Plan et rétention** : confirmer la fenêtre de rétention PITR et la création de branche à un
+   instant passé sur le plan effectif, avec les droits associés. Si un coût ou un changement de
+   plan est requis → décision Hamza ; option documentée : **plan Neon Launch** (ADR-050 : rester
+   chez Neon, branching/PostGIS inchangés, ~15 $/mois pour une petite base à charge intermittente).
 3. **RPO/RTO cibles** : à fixer avec Neon (granularité du point de restauration, durée de création
    de branche, bascule des URLs).
 4. **Fenêtre de gel** : accord opérateur/Hamza, hors trafic critique.
 
-Tant que ces prérequis ne sont pas levés, **aucun exercice PITR** n'est planifié (carte bloquée
-`needs_input`).
+Tant que ces prérequis ne sont pas levés, **aucun exercice PITR** n'est planifié.
 
 ### 2.1 Déclencheur et décision
 
@@ -217,41 +225,45 @@ et **RPO** = `T_restore − dernière écriture valide connue`.
 
 **Nécessité** : prérequis de la résiliation Clerk
 ([`auth-better-auth-cutover.md`](../runbooks/auth-better-auth-cutover.md) §1.3 et §6). Tant que
-l'export n'est pas fait et la fenêtre de retour arrière non close, **ne pas** supprimer les
-variables Clerk ni `users.legacy_clerk_id`.
+la fenêtre de retour arrière n'est pas close (même si l'export est fait), **ne pas** supprimer
+les variables Clerk ni `users.legacy_clerk_id`.
 
-1. **Export (dashboard Clerk, opérateur)** : dashboard Clerk (instance de production) → **Users**
-   → vérifier le nombre de comptes → **Export CSV**. Colonnes attendues : `id`, `email`,
-   `provider`, `created_at`, etc. Le fichier contient des données personnelles.
+1. **Export (dashboard Clerk, opérateur)** : dashboard Clerk → application Passness/Uttily →
+   **Users** (vérifier le nombre de comptes) → **Settings → User exports → Export users →
+   Download**. Format réel constaté le 2026-12-20 : **15 colonnes** (`id`, `first_name`,
+   `last_name`, `username`, `primary_email_address`, `primary_phone_number`,
+   `verified_email_addresses`, `unverified_email_addresses`, `verified_phone_numbers`,
+   `unverified_phone_numbers`, `totp_secret`, `password_digest`, `password_hasher`, `created_at`,
+   `backup_codes`). Le fichier contient des **secrets de compte** (`password_digest`,
+   `totp_secret`, `backup_codes`) et des données personnelles : ne jamais l'afficher, ni le
+   versionner, ni l'attacher.
 2. **Stockage chiffré hors dépôt** (jamais Git, chat, carte Kanban, PR, ni le dossier du dépôt) :
+   fichier réel du 2026-12-20 : `~/passness-dryrun/clerk-users-20261220.csv`, mode `600`
+   (802 o, sha256 `6ee0c573bb1963c1…`), répertoire parent en `755` ; recommandation : restreindre
+   le répertoire (`chmod 700`) ou chiffrer au repos (age/gpg) puis retirer le clair. Le fichier
+   n'était pas chiffré au repos au 2026-12-20 (mode 600 seulement) — écart accepté pour la
+   fenêtre courte, à corriger avant tout stockage prolongé.
+3. **Vérifications sans afficher les valeurs** (compteurs uniquement) :
    ```bash
-   umask 077
-   mkdir -p "$HOME/passness-secrets" && chmod 700 "$HOME/passness-secrets"
-   mv <chemin-export>.csv "$HOME/passness-secrets/clerk-users-2026-12-20.csv"
-   chmod 600 "$HOME/passness-secrets/clerk-users-2026-12-20.csv"
-   # recommandé : chiffrer au repos (age ou gpg) puis retirer le clair
-   ```
-3. **Vérifications sans afficher les adresses** :
-   ```bash
-   stat -f '%Lp %z' "$HOME/passness-secrets/clerk-users-2026-12-20.csv"   # mode 600 attendu (Linux : stat -c)
-   wc -l < "$HOME/passness-secrets/clerk-users-2026-12-20.csv"            # attendu 4 (en-tête + 3 comptes)
-   python3 - "$HOME/passness-secrets/clerk-users-2026-12-20.csv" <<'PY'
-   import csv, sys
-   with open(sys.argv[1], newline="", encoding="utf-8") as f:
-       rows = list(csv.DictReader(f))
-   with_email = [r for r in rows if (r.get("email") or "").strip()]
-   providers = sorted({(r.get("provider") or "").strip() for r in rows if (r.get("provider") or "").strip()})
-   print(f"lignes={len(rows)} avec_email={len(with_email)} providers={','.join(providers)}")
-   PY
+   f="$HOME/passness-dryrun/clerk-users-20261220.csv"
+   stat -f '%Lp %z' "$f"              # mode 600 + taille (Linux : stat -c '%a %s')
+   wc -l < "$f"                       # attendu 4 (en-tête + 3 comptes)
+   shasum -a 256 "$f" | cut -c1-16    # empreinte (préfixe consigné)
+   awk -F, 'NR==1{h=NF} NR>1{n++; if(NF!=h) bad++} END{print h, n, bad+0}' "$f"
+   # attendu : 15 colonnes, 3 lignes de données, 0 ligne irrégulière
    ```
    Attendu : mode `600`, **3 comptes** (cohérent avec `users=3` et `auth_users=3` en base prod au
-   2026-12-20T14:31:56Z ; `provider=clerk`). Consigner uniquement les compteurs, jamais les
-   adresses.
+   2026-12-20T14:31:56Z). Consigner uniquement les compteurs, jamais les valeurs.
 4. **Aucune suppression avant la fenêtre de retour arrière** : conserver le fichier jusqu'à la
    clôture de la fenêtre (décision Hamza), puis supprimer le fichier (et la copie chiffrée), et
    seulement ensuite : demande de suppression/résiliation Clerk, mise à jour
    `DPO-005`/`subprocessors-inventory.md`, suppression de `legacy_clerk_id` (runbook cutover §6).
 
-**Statut au 2026-12-20** : export **non fait** — dashboard Clerk inaccessible depuis
-l'environnement d'exécution ; action opérateur, carte bloquée `needs_input` avec la checklist
-ci-dessus.
+**Statut au 2026-12-20 (soir)** : export **fait** par l'opérateur (dashboard Clerk, 3 comptes) ;
+vérifié par l'agent en compteurs uniquement — `~/passness-dryrun/clerk-users-20261220.csv`, mode
+`600`, 802 o, 4 lignes = en-tête + 3 comptes, 15 colonnes, 0 ligne irrégulière, sha256
+`6ee0c573bb1963c1…`, aucune valeur affichée. Source : dashboard de l'application Clerk « Uttily »
+(instance `measured-seasnail-70.clerk.accounts.dev`, 3 utilisateurs) ; si l'instance Clerk de
+production diffère de cette instance, refaire l'export depuis l'instance de production avant la
+résiliation. Fichier conservé jusqu'à clôture de la fenêtre de retour arrière ; variables Clerk et
+`users.legacy_clerk_id` toujours en place.
