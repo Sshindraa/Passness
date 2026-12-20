@@ -334,7 +334,10 @@ puis `count: 1` avec `price.customerTotalAmountMinor: 18190`.
   La procédure fail-closed, le script et la liste des IDs sont dans
   [`staging-smoke-cleanup.md`](staging-smoke-cleanup.md) ; commande
   `pnpm db:cleanup:staging-smoke` (dry-run par défaut, `--apply` après
-  checkpoint). Aucune suppression n'a été exécutée sur staging au 2026-12-19.
+  checkpoint). **Nettoyage réel staging Tier 1 + R2 exécuté le 2026-12-20**
+  après checkpoint vérifié et GO explicite de Hamza (PV §2.5) ; Tier 2 non
+  exécuté ; toute nouvelle suppression exige checkpoint vérifié et validation
+  explicite.
 - Le rollback staging (Web Vercel, worker `sokar`, Better Auth → Clerk,
   restauration Neon = dépendance provider) est décrit dans
   [`staging-rollback.md`](staging-rollback.md) ; il est documenté mais **non

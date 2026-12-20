@@ -7,9 +7,15 @@ rapports.
 
 **État au 2026-12-20** : procédure et script livrés, testés sur base éphémère
 locale ; manifeste v2 (artefacts `t_667bb445` + statuts `CANCELLED` du
-scheduler) et dry-run réel en lecture seule réussi sur Neon staging ; **aucune
-suppression n'a été exécutée sur staging**. L'exécution réelle exige un
-checkpoint vérifié et la validation explicite de Hamza.
+scheduler) ; dry-runs réels en lecture seule réussis sur Neon staging (Tier 1 :
+40 contrôles ; Tier 1 + Tier 2 : 61 contrôles) ; **nettoyage réel staging Tier 1
++ R2 exécuté le 2026-12-20 (`--apply --apply-r2`, `11:30:53Z` → `11:31:05Z`)
+après checkpoint vérifié et GO explicite de Hamza** : 40 contrôles préalables,
+compteurs exacts, 10 déclencheurs réactivés `O`, 24 clés R2 supprimées
+(`failed=0`), dry-run rejoué en échec propre sans écriture. Tier 2
+(`--include-tier2`) **non exécuté** ; la fixture Lyon reste en place. Preuve et
+journal détaillés : PV §2.5
+[`pv-staging-cleanup-rollback-2026-12-19.md`](../implementation/pv-staging-cleanup-rollback-2026-12-19.md).
 
 Références : constat QA `t_44a9b5ac` §4, artefacts `t_97fb403d` §5,
 `t_4ef4a12a` §3.4 et `t_667bb445` §6, PV d'arbitrage
@@ -167,8 +173,8 @@ secrets, jamais dans un argument de commande ni dans un rapport. La commande
   `after.*.target=0`, `after.*.total = before.total - expected` ; Tier 2 :
   `retired.pricing_plans=1`, lieu Lyon et fenêtres/traductions du plan
   conservés, produit/variante/photos et chaîne Annecy intacts.
-- `r2.failed=0` et `r2.deleted=15` si `--apply-r2` ; sinon clés R2 listées et
-  suppression tracée comme reste.
+- `r2.failed=0` et `r2.deleted=24` si `--apply-r2` (24 documents/clés du
+  manifeste v2) ; sinon clés R2 listées et suppression tracée comme reste.
 - Dry-run rejoué après nettoyage : échoue proprement (`Contrôle préalable
   échoué`) sans écriture, car les cibles ne sont plus là.
 - Plus aucun compte `delivered@resend.dev` (`users`, `auth_users`), aucune
@@ -203,4 +209,5 @@ pnpm --filter @passness/database exec vitest run scripts/cleanup-staging-smoke.t
 Le résultat observé le 2026-12-20 avec le manifeste v2 (dry-run, fail-closed,
 apply complet Tier 1 + Tier 2 + R2 sur base éphémère) est consigné dans
 [`pv-staging-cleanup-rollback-2026-12-19.md`](../implementation/pv-staging-cleanup-rollback-2026-12-19.md)
-(§2.2 et §2.4, avec le dry-run réel en lecture seule sur staging).
+(§2.2 et §2.4, avec le dry-run réel en lecture seule sur staging ; §2.5 pour
+l'exécution réelle staging Tier 1 + R2 du 2026-12-20).

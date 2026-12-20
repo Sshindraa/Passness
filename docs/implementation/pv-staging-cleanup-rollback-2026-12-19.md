@@ -1,18 +1,22 @@
 # PV — Nettoyage fixture smoke staging, runbook rollback et intégration docs (2026-12-19)
 
-- **Carte** : `t_df5ecf64` (constat QA `t_44a9b5ac` §4).
-- **Date d'exécution** : 2026-12-19 (tests locaux, UTC).
-- **Périmètre** : staging uniquement — **aucune suppression, aucun appel DB
-  staging, aucun déploiement, aucun merge #94, aucun push sur `main`, aucun
-  secret dans ce PV**.
+- **Carte** : `t_df5ecf64` (constat QA `t_44a9b5ac` §4) ; exécution réelle du
+  2026-12-20 : carte `t_b29a6370`.
+- **Date d'exécution** : 2026-12-19 (tests locaux) et 2026-12-20 (dry-runs
+  réels et nettoyage staging, UTC).
+- **Périmètre** : staging uniquement. La préparation `t_df5ecf64` n'avait
+  effectué aucune suppression ni appel DB staging ; l'exécution réelle du
+  2026-12-20 (`t_b29a6370`, §2.5, GO explicite Hamza) cible uniquement Neon
+  staging et le bucket R2 `uttily-staging-documents`. Aucun déploiement, aucun
+  merge #94, aucun push sur `main`, aucune production, aucun secret dans ce PV.
 - **Branche** : `passness/t_df5ecf64-staging-cleanup-rollback-docs`, basée sur
   `f1b2b81` (intègre les corrections docs/fixture du 2026-12-19 et la branche
   `passness/t_472366a3-dev-staging-d-rive-config-post-renommage`).
 - **Statut** : script + tests sur base éphémère validés ; procédure et runbook
-  rollback livrés ; **manifeste v2 arbitré le 2026-12-20 et dry-run réel en
-  lecture seule réussi (Tier 1 et Tier 1 + Tier 2)** ; exécution réelle staging
-  (`--apply`) toujours en attente d'un checkpoint vérifié et de la validation
-  explicite de Hamza.
+  rollback livrés ; manifeste v2 arbitré le 2026-12-20 et dry-runs réels en
+  lecture seule réussis (Tier 1 : 40 contrôles ; Tier 1 + Tier 2 : 61
+  contrôles) ; **nettoyage réel staging Tier 1 + R2 exécuté le 2026-12-20 après
+  checkpoint vérifié et GO explicite de Hamza (§2.5)**. Tier 2 non exécuté.
 
 ## 1. Script de nettoyage fail-closed
 
@@ -334,6 +338,112 @@ local → 3 tests passés (dry-run, fail-closed, apply complet Tier 1 + Tier 2 +
 R2 sur `passness_cleanup_ephemeral_*`, base supprimée ensuite). Aucun
 `--apply` ni écriture sur staging.
 
+### 2.5 Exécution réelle du nettoyage staging — 2026-12-20 (carte `t_b29a6370`)
+
+**Autorisation** : GO explicite de Hamza du 20/12/2026 (« t'as mon go pour les
+3 points »), consigné sur la carte `t_b29a6370` avant exécution, pour staging
+uniquement. Base de code : `origin/staging` au merge commit `1a15c0d` (PR #95,
+manifeste v2 `47ec14e`). Aucun secret, aucune URL de connexion, aucune PII dans
+cette preuve.
+
+**Checkpoint vérifié (obligatoire avant écriture)** — `2026-12-20T11:29:50Z` :
+
+- `pg_dump --format=custom --compress=9` de la branche Neon staging (endpoint
+  direct) exécuté de `11:29:52Z` à `11:29:59Z`, hors dépôt :
+  `/Users/hamza/Backups/passness-staging-cleanup-20261220T112950Z/checkpoint.dump`
+  (répertoire `0700`, fichier `0600`), 634 275 octets, SHA-256
+  `86205d15cbc9ba11dc53f0a9ccc73d92f80d4e7ebe0c0e5d075bca9e3bd8bf0e`.
+- Référence transmise au script :
+  `pgdump-sha256:86205d15cbc9ba11dc53f0a9ccc73d92f80d4e7ebe0c0e5d075bca9e3bd8bf0e:20261220T112950Z`.
+- **Restauration vérifiée** sur PostgreSQL local éphémère
+  `passness_ckpt_verify_20261220t112950z` (créée puis supprimée) : 31 tables
+  comparées, compteurs identiques à la source, 10 déclencheurs d'immutabilité
+  identiques (`tgenabled='O'`), 24 documents cibles présents.
+- **R2** : les 24 objets cibles du manifeste ont été sauvegardés hors dépôt
+  (5 226 164 octets) avec manifeste SHA-256
+  `5f813caf22e7739b5acecaaad99d1db5d1ab95ad4fdcd018bdfcd0baf11bb125`
+  (`r2-manifest.json` + `r2/objects/…` dans le même répertoire).
+- Métadonnées vérifiables : `checkpoint-metadata.json` ; aucune écriture staging
+  pendant le checkpoint (lecture seule).
+
+**Dry-run v2 rejoué (lecture seule) — 2026-12-20** :
+
+- `11:30:33Z` → `11:30:38Z`, Tier 1 : exit `0`, `mode=dry_run`,
+  `manifestVersion=2`, `tiers=["tier1"]`, **40 contrôles préalables**, 24 clés
+  R2 listées (`r2.status=NOT_REQUESTED`), tous les `target` = `expected`.
+- `11:30:43Z` → `11:30:48Z`, Tier 1 + Tier 2 : exit `0`, `tiers=["tier1","tier2"]`,
+  **61 contrôles préalables**, `plannedRetire={pricing_plans:1}` ; Tier 2 non
+  exécuté.
+
+**Apply réel (`--apply --apply-r2`, Tier 1 seulement) — `11:30:53Z` → `11:31:05Z`** :
+
+- Commande : `pnpm --filter @passness/database exec node scripts/cleanup-staging-smoke.mjs --apply --apply-r2`
+  avec `CONFIRM_STAGING_CLEANUP=<hôte exact>` et la référence de checkpoint
+  ci-dessus ; pas de `--include-tier2`. Exit `0`, `mode=apply`,
+  `manifestVersion=2`, `tiers=["tier1"]`, `preflight.checks=40`.
+- `deleted` égaux aux compteurs attendus, `after.*.target=0` partout,
+  `after.*.total = before.total - expected` :
+
+| Table | total avant | target | supprimé | total après | target après |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| users | 5 | 1 | 1 | 4 | 0 |
+| auth_users | 3 | 1 | 1 | 2 | 0 |
+| auth_accounts | 3 | 1 | 1 | 2 | 0 |
+| auth_sessions | 3 | 1 | 1 | 2 | 0 |
+| auth_two_factors | 0 | 0 | 0 | 0 | 0 |
+| booking_drafts | 24 | 14 | 14 | 10 | 0 |
+| booking_draft_lines | 22 | 14 | 14 | 8 | 0 |
+| allocations | 22 | 14 | 14 | 8 | 0 |
+| inventory_blocks | 35 | 22 | 22 | 13 | 0 |
+| bookings | 13 | 8 | 8 | 5 | 0 |
+| booking_lines | 13 | 8 | 8 | 5 | 0 |
+| booking_items | 13 | 8 | 8 | 5 | 0 |
+| payments | 21 | 14 | 14 | 7 | 0 |
+| payment_attempts | 19 | 14 | 14 | 5 | 0 |
+| payment_webhook_events | 36 | 14 | 14 | 22 | 0 |
+| outbox_events | 14 | 8 | 8 | 6 | 0 |
+| outbox_effects | 52 | 32 | 32 | 20 | 0 |
+| documents | 36 | 24 | 24 | 12 | 0 |
+| document_render_snapshots | 13 | 8 | 8 | 5 | 0 |
+| notifications | 28 | 25 | 25 | 3 | 0 |
+| notification_deliveries | 12 | 8 | 8 | 4 | 0 |
+| idempotency_records | 59 | 44 | 44 | 15 | 0 |
+| product_analytics_events | 81 | 22 | 22 | 59 | 0 |
+
+- **R2** : `status=DELETED`, `deleted=24`, `failed=0` ; les 24 résultats
+  `DELETED` correspondent exactement aux 24 clés `r2Keys` du manifeste (aucune
+  autre clé). Contrôle indépendant après exécution : GET signé sur les 24 clés
+  → 24 × HTTP `404`.
+- **Déclencheurs d'immutabilité** : les 10 déclencheurs réactivés et vérifiés
+  `tgenabled='O'` avant COMMIT par le script ; contrôle SQL indépendant après
+  COMMIT : 10/10 `O`.
+- `postChecks` : `users_compte_synthetique_restant=0`,
+  `auth_users_compte_synthetique_restant=0`, `blocs_item_lyon_restants=0`,
+  `bookings_lieux_lyon_restants=0`, `drafts_lieux_lyon_restants=0`.
+- **Vérifications indépendantes** (`11:31:54Z`) : compteurs live = `after` du
+  apply, aucun compte `delivered@resend.dev` (`users=0`, `auth_users=0`),
+  aucune réservation/brouillon cible restant. Fixture conservée (Tier 2 non
+  exécuté) : produit, variante, 4 photos `AVAILABLE`, 2 exemplaires, 2
+  destinations, 4 traductions, 2 lieux, 2 plans `ACTIVE` intacts.
+- **Dry-run rejoué après nettoyage** (`11:31:59Z` → `11:32:01Z`) : échoue
+  proprement, exit `1`, `Contrôle préalable échoué: users_cibles (attendu 1,
+  observé 0). Aucune écriture effectuée.`
+- **Web staging** : `/api/auth/ok` HTTP `200`, `/internal/health` HTTP `200` ;
+  recherche publique Lyon sur dates libres (2027-06-10 → 2027-06-13) = 1 offre
+  « Kayak de démonstration » (`isAvailable=true`), cohérent avec Tier 1
+  seulement.
+- **Fenêtre** : exécution entre le tick scheduler de `~11:30Z` et le tick worker
+  suivant (`11:39:03Z`), sans arrêt des services (accès root/Cloudflare non
+  utilisés) ; aucune dérive de compteurs observée, transaction unique
+  fail-closed avec verrou consultatif et verrous `ALTER TABLE` (11 secondes).
+- **Artefacts locaux hors dépôt** :
+  `/Users/hamza/Backups/passness-staging-cleanup-20261220T112950Z/`
+  (`checkpoint.dump`, `checkpoint-metadata.json`, `r2-manifest.json`,
+  `r2/objects/…`, `apply-result.json`, `dryrun-tier1.json`,
+  `dryrun-tier1-2.json`, `post-apply-verification.json`) ; sorties brutes des
+  dry-runs et de l'apply dans le cache de la session. Aucun secret dans ces
+  preuves.
+
 ## 3. Documentation livrée
 
 - [`docs/operations/staging-smoke-cleanup.md`](../operations/staging-smoke-cleanup.md) :
@@ -363,8 +473,17 @@ R2 sur `passness_cleanup_ephemeral_*`, base supprimée ensuite). Aucun
   manifeste, §2.3) ; après arbitrage et manifeste v2, dry-run complet réussi à
   `11:09:38Z` (Tier 1, 40 contrôles) et `11:09:51Z` (Tier 1 + Tier 2,
   61 contrôles), §2.4.
-- Obtenir le **checkpoint vérifié** (branche/snapshot Neon ou dump restauré et
-  contrôlé) et la **validation explicite de Hamza** avant tout `--apply`.
+- **Checkpoint vérifié et validation explicite de Hamza obtenus le
+  2026-12-20** ; **`--apply --apply-r2` Tier 1 exécuté avec succès** sur Neon
+  staging et R2 `uttily-staging-documents` (§2.5), avec 40 contrôles préalables,
+  compteurs exacts, 10 déclencheurs réactivés `O` et 24 clés R2 supprimées
+  (`failed=0`).
+- **Tier 2** (`--include-tier2`) volontairement **non exécuté** : la fixture
+  Lyon reste en place (recherche Lyon = 1 offre) ; toute exécution Tier 2
+  nécessiterait une décision/validation dédiée.
+- Le checkpoint local vérifié (dump restauré contrôlé + 24 objets R2, §2.5)
+  constitue la référence de rollback de ce nettoyage ; une restauration Neon
+  réelle reste une dépendance provider (`A_CONFIRMER`).
 - Aucun exercice de rollback staging (Web, worker, Better Auth/Clerk, Neon) ;
   restauration Neon/PITR `DEPENDANCE_PROVIDER` / `A_CONFIRMER`, RPO/RTO staging
   non mesurés.

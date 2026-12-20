@@ -191,7 +191,9 @@ et via le fournisseur d'hébergement (Vercel / Neon) pour staging et production.
   [`staging-smoke-cleanup.md`](../operations/staging-smoke-cleanup.md) et script
   `pnpm db:cleanup:staging-smoke` (dry-run par défaut, `--apply` après
   checkpoint vérifié et validation Hamza ; aucune suppression exécutée au
-  2026-12-19). Rollback staging (Vercel, worker, Better Auth → Clerk, Neon
+  2026-12-19 ; **nettoyage réel staging Tier 1 + R2 exécuté le 2026-12-20**
+  après checkpoint vérifié et GO Hamza, PV §2.5, Tier 2 non exécuté). Rollback
+  staging (Vercel, worker, Better Auth → Clerk, Neon
   provider) : [`staging-rollback.md`](../operations/staging-rollback.md),
   documenté et non exercé.
 - Le premier smoke test connecté R2/Resend/worker est consigné dans
