@@ -281,8 +281,8 @@ export default async function PrivacyPage({
                     <strong>Vercel Inc.</strong>: web application infrastructure;
                   </li>
                   <li>
-                    <strong>Better Stack, Inc.</strong>: centralized collection of technical
-                    error metadata and uptime monitoring.
+                    <strong>Better Stack, Inc.</strong>: centralized collection of technical error
+                    metadata and uptime monitoring.
                   </li>
                 </ul>
               </li>
