@@ -134,6 +134,7 @@ export default async function CheckoutPage({
         currency={d.currency}
         lines={formattedLines}
         renterName={renterName}
+        customerEmail={user.email}
         expiresAt={d.expiresAt ? d.expiresAt.toISOString() : null}
         locale={locale}
       />

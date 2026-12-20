@@ -10,6 +10,7 @@ import { initiatePaymentAction } from '@/app/actions/payments';
 import { getIntlLocale, getLocaleFromPathname } from '@/lib/locale';
 import { getCheckoutCopy, type CheckoutCopy } from '@/lib/checkout-copy';
 import { getEmbeddedFonts, getPaymentAppearance } from '@/lib/typography';
+import { buildPaymentElementOptions, resolvePaymentErrorMessage } from './payment-form-helpers';
 
 interface DraftLine {
   variantId: string;
@@ -28,6 +29,7 @@ interface CheckoutClientProps {
   currency: string;
   lines: DraftLine[];
   renterName: string;
+  customerEmail: string;
   expiresAt: string | null;
   locale?: 'fr' | 'en';
 }
@@ -64,18 +66,18 @@ interface PaymentFormProps {
   clientSecret: string;
   returnUrl: string;
   totalLabel: string;
+  customerEmail: string;
   copy: CheckoutCopy;
   onSuccess: () => void;
-  onError: (message: string) => void;
 }
 
 function PaymentForm({
   clientSecret,
   returnUrl,
   totalLabel,
+  customerEmail,
   copy,
   onSuccess,
-  onError,
 }: PaymentFormProps): ReactElement {
   const stripe = useStripe();
   const elements = useElements();
@@ -97,50 +99,52 @@ function PaymentForm({
     if (!stripe || !elements) return;
     const paymentEl = elements.getElement('payment');
     if (!paymentEl) {
-      const message = copy.paymentForm.notInitialized;
-      setError(message);
-      onError(message);
+      setError(copy.paymentForm.notInitialized);
       return;
     }
 
     setSubmitting(true);
     setError(null);
 
-    const submitResult = await elements.submit();
-    if (submitResult.error) {
-      const message = submitResult.error.message ?? copy.paymentForm.verifyDetails;
-      setError(message);
-      onError(message);
-      setSubmitting(false);
-      return;
-    }
+    try {
+      const submitResult = await elements.submit();
+      if (submitResult.error) {
+        setError(
+          resolvePaymentErrorMessage(submitResult.error.message, copy.paymentForm.verifyDetails),
+        );
+        setSubmitting(false);
+        return;
+      }
 
-    const result = await stripe.confirmPayment({
-      elements,
-      clientSecret,
-      confirmParams: {
-        return_url: returnUrl,
-      },
-      redirect: 'if_required',
-    });
+      const result = await stripe.confirmPayment({
+        elements,
+        clientSecret,
+        confirmParams: {
+          return_url: returnUrl,
+        },
+        redirect: 'if_required',
+      });
 
-    if (result.error) {
-      const message = result.error.message ?? copy.paymentForm.genericError;
-      setError(message);
-      onError(message);
+      if (result.error) {
+        setError(resolvePaymentErrorMessage(result.error.message, copy.paymentForm.genericError));
+        setSubmitting(false);
+      } else {
+        onSuccess();
+      }
+    } catch {
+      setError(copy.paymentForm.genericError);
       setSubmitting(false);
-    } else {
-      onSuccess();
     }
   }
 
   return (
     <form onSubmit={handleSubmit} style={formStyle}>
       <PaymentElement
-        options={{
-          layout: 'tabs',
-        }}
+        options={buildPaymentElementOptions(customerEmail)}
         onReady={handlePaymentReady}
+        onChange={() => {
+          if (error) setError(null);
+        }}
       />
       <button
         type="submit"
@@ -169,7 +173,7 @@ function PaymentForm({
         </p>
       )}
       {error && (
-        <p role="alert" style={errorStyle}>
+        <p role="alert" data-testid="payment-form-error" style={errorStyle}>
           {error}
         </p>
       )}
@@ -187,6 +191,7 @@ export function CheckoutClient({
   currency,
   lines,
   renterName,
+  customerEmail,
   expiresAt,
   locale: localeOverride,
 }: CheckoutClientProps): ReactElement {
@@ -222,14 +227,16 @@ export function CheckoutClient({
         setClientSecret(result.clientSecret);
         setPhase('elements');
       } else {
-        setErrorMessage(result.message);
+        setErrorMessage(resolvePaymentErrorMessage(result.message, copy.error.generic));
         setPhase('error');
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Une erreur inattendue est survenue.');
+      setErrorMessage(
+        resolvePaymentErrorMessage(err instanceof Error ? err.message : null, copy.error.generic),
+      );
       setPhase('error');
     }
-  }, [draftId]);
+  }, [draftId, copy.error.generic]);
 
   const totalLabel = formatAmount(customerTotalAmountMinor, currency, locale);
 
@@ -293,7 +300,7 @@ export function CheckoutClient({
             {copy.error.title}
           </h2>
           <p role="alert" style={{ color: 'var(--ut-color-ink-muted)', margin: 0 }}>
-            {errorMessage ?? copy.error.generic}
+            {resolvePaymentErrorMessage(errorMessage, copy.error.generic)}
           </p>
           <button type="button" onClick={handleInitiate} style={submitButtonStyle}>
             {copy.error.retry}
@@ -450,18 +457,16 @@ export function CheckoutClient({
                   clientSecret,
                   appearance: getPaymentAppearance(),
                   fonts: getEmbeddedFonts(),
+                  locale: locale === 'en' ? 'en' : 'fr',
                 }}
               >
                 <PaymentForm
                   clientSecret={clientSecret}
                   returnUrl={returnUrl}
                   totalLabel={totalLabel}
+                  customerEmail={customerEmail}
                   copy={copy}
                   onSuccess={() => setPhase('success')}
-                  onError={(msg) => {
-                    setErrorMessage(msg);
-                    setPhase('error');
-                  }}
                 />
               </Elements>
             ) : null}
