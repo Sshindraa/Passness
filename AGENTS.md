@@ -69,6 +69,10 @@ Pour les frais marketplace, lire [`docs/operations/marketplace-fees-current-stat
    fichier ou le shard concerné.
 6. Ajouter ou adapter les tests concernés.
 7. Mettre à jour la documentation si le comportement, le schéma ou l'API évolue.
+   Regrouper les mises à jour documentaires d'un même lot dans **une seule PR**
+   (pas une PR docs par carte) ; sur `staging`, activer l'auto-merge
+   (`gh pr merge --auto --merge`) une fois la PR ouverte et laisser les checks
+   requis la fusionner — ne jamais fusionner avant qu'ils soient verts.
 
 ## En cas d'ambiguïté
 
